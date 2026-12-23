@@ -105,9 +105,42 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
-      - name: Print APK signing certificate fingerprint
+      - name: Verify APK signing certificate & google-services.json match
         if: steps.secrets.outputs.ready == 'true'
-        run: keytool -list -printcert -jarfile android/app/build/outputs/apk/release/app-release.apk | grep -E "Owner:|SHA1:|SHA256:" || true
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          CERT_OUT="$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk)"
+          echo "$CERT_OUT" | grep -E "SHA-1 digest:|SHA-256 digest:"
+          APK_SHA1="$(echo "$CERT_OUT" | sed -n 's/.*SHA-1 digest: \([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr 'A-F' 'a-f')"
+          COLON_SHA1="$(echo "$APK_SHA1" | tr 'a-f' 'A-F' | sed 's/\(..\)/\1:/g; s/:$//')"
+          echo "APK SHA-1 (for Firebase Console): $COLON_SHA1"
+          python3 - "$APK_SHA1" <<'PY'
+          import json, sys, pathlib
+          apk_sha1 = sys.argv[1].lower()
+          gs = json.loads(pathlib.Path("android/app/google-services.json").read_text())
+          target_pkg = "in.mahatransco.walchandnagar.officesuite"
+          clients = gs.get("client", [])
+          matched = None
+          for c in clients:
+              pkg = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              if pkg == target_pkg:
+                  matched = c
+                  break
+          print("project_id:", gs.get("project_info", {}).get("project_id"))
+          print("package_name check:", "OK" if matched else f"MISMATCH (found: {[c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in clients]})")
+          if matched:
+              oauth = matched.get("oauth_client", [])
+              has_web = any(o.get("client_type") == 3 for o in oauth)
+              android_hashes = [o.get("android_info", {}).get("certificate_hash", "").lower() for o in oauth if o.get("client_type") == 1]
+              print("Web OAuth client (client_type=3 / default_web_client_id):", "OK" if has_web else "MISSING")
+              print("Android OAuth client count (client_type=1):", len(android_hashes))
+              print("APK SHA-1 present in google-services.json:", "OK" if apk_sha1 in android_hashes else "MISMATCH (add APK SHA-1 above in Firebase Console, then re-download google-services.json)")
+              if android_hashes and apk_sha1 not in android_hashes:
+                  colons = [":".join(h[i:i+2].upper() for i in range(0, len(h), 2)) for h in android_hashes]
+                  print("SHA-1(s) currently in google-services.json:", colons)
+          PY
+          echo "Generated default_web_client_id present:"
+          if grep -rq 'name="default_web_client_id"' android/app/build/generated/res/processReleaseGoogleServices/ 2>/dev/null; then echo "OK"; else echo "MISSING"; fi
 
       - name: Upload signed APK as workflow artifact
         if: steps.secrets.outputs.ready == 'true'
