@@ -1,0 +1,122 @@
+name: Build Signed Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-signed-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        id: secrets
+        env:
+          HAS_GS: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          MISSING=""
+          [ "$HAS_GS" = "true" ] || MISSING="$MISSING GOOGLE_SERVICES_JSON"
+          [ "$HAS_KS" = "true" ] || MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
+          [ "$HAS_KS_PASS" = "true" ] || MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
+          [ "$HAS_ALIAS" = "true" ] || MISSING="$MISSING ANDROID_KEY_ALIAS"
+          [ "$HAS_KEY_PASS" = "true" ] || MISSING="$MISSING ANDROID_KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Missing required GitHub Secrets:$MISSING"
+              exit 1
+            fi
+            echo "::notice::Skipping signed APK build until GitHub Secrets are configured:$MISSING"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Set up Java 21
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Configure Android SDK 34
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          SDKMGR="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Decode google-services.json and release keystore
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib
+          raw = os.environ["GOOGLE_SERVICES_JSON"].strip()
+          data = raw.encode("utf-8") if raw.startswith("{") else base64.b64decode("".join(raw.split()))
+          pathlib.Path("android/app/google-services.json").write_bytes(data)
+          PY
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+          test -s android/app/google-services.json
+          test -s "$RUNNER_TEMP/release.jks"
+
+      - name: Install dependencies
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Run unit tests
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm test
+
+      - name: Build production web bundle
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx cap sync android
+
+      - name: Build Signed Release APK
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
+
+      - name: Print APK signing certificate fingerprint
+        if: steps.secrets.outputs.ready == 'true'
+        run: keytool -list -printcert -jarfile android/app/build/outputs/apk/release/app-release.apk | grep -E "Owner:|SHA1:|SHA256:" || true
+
+      - name: Upload signed APK as workflow artifact
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSETCL-Office-Suite-signed-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Clean up decoded secrets
+        if: always()
+        run: rm -f android/app/google-services.json "$RUNNER_TEMP/release.jks"

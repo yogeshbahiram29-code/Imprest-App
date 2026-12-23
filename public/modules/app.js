@@ -299,7 +299,11 @@
     </section>`;
     $("#gSign").addEventListener("click", async () => {
       $("#gSign").disabled = true;
-      try { if (await Cloud.signIn()) lockScreen(); }
+      try {
+        const u = await Cloud.signIn();
+        if (u) lockScreen();
+        else if (window.ImprestNative && window.ImprestNative.isNative && window.ImprestNative.isNative()) $("#gSign").disabled = false;
+      }
       catch (e) { if (e.code === "auth/cancelled-popup-request") { $("#gSign").disabled = false; return; } signInScreen(e.code === "auth/unauthorized-domain" ? "This web address is not allowed yet: add it in Firebase → Authentication → Settings → Authorized domains." : "Sign-in did not finish: " + (e.message || e)); }
     });
   }

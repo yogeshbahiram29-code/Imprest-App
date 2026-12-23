@@ -7,6 +7,11 @@ export interface FirebaseWebConfig {
   appId: string;
 }
 
+export interface NativeGoogleCredential {
+  idToken: string;
+  accessToken?: string;
+}
+
 export interface ImprestNativeBridge {
   isNative(): boolean;
   isOnline(): boolean;
@@ -16,6 +21,8 @@ export interface ImprestNativeBridge {
   shareTextFile(fileName: string, content: string, mimeType?: string): Promise<boolean>;
   shareDataUrlFile(fileName: string, base64Data: string, mimeType?: string): Promise<boolean>;
   onNetworkChange(cb: (connected: boolean) => void): () => void;
+  signInWithGoogle(): Promise<NativeGoogleCredential | null>;
+  signOut(): Promise<void>;
 }
 
 export interface BillRow {

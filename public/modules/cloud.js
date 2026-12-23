@@ -45,15 +45,27 @@
   window.ImprestCloud = {
     enabled, MAX_STAFF,
     // Error from a finished redirect sign-in (if any), so the sign-in screen can show it.
-    redirectError() { return enabled ? auth.getRedirectResult().then(() => null, e => e) : Promise.resolve(null); },
+    redirectError() {
+      const native = window.ImprestNative && window.ImprestNative.isNative && window.ImprestNative.isNative();
+      return enabled && !native ? auth.getRedirectResult().then(() => null, e => e) : Promise.resolve(null);
+    },
     ready() { return enabled ? new Promise(res => { const off = auth.onAuthStateChanged(u => { off(); res(u); }); }) : Promise.resolve(null); },
     get user() { return enabled ? auth.currentUser : null; },
     get workspace() { return ws; },
     workspaceFor: workspace,
     async signIn() {
+      if (window.ImprestNative && window.ImprestNative.isNative && window.ImprestNative.isNative() && window.ImprestNative.signInWithGoogle) {
+        const res = await window.ImprestNative.signInWithGoogle();
+        if (!res || !res.idToken) return null;
+        const cred = res.accessToken
+          ? firebase.auth.GoogleAuthProvider.credential(res.idToken, res.accessToken)
+          : firebase.auth.GoogleAuthProvider.credential(res.idToken);
+        await auth.signInWithCredential(cred);
+        return auth.currentUser;
+      }
       const p = new firebase.auth.GoogleAuthProvider();
       p.setCustomParameters({ prompt: "select_account" });
-      // Phones / Android app: popups are unreliable there, use a full-page redirect.
+      // Web on phones: popups are unreliable there, use a full-page redirect.
       const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches;
       if (mobile) { await auth.signInWithRedirect(p); return null; }
       try { await auth.signInWithPopup(p); }
@@ -63,7 +75,13 @@
       }
       return auth.currentUser;
     },
-    signOut() { ws = null; return enabled ? auth.signOut() : Promise.resolve(); },
+    async signOut() {
+      ws = null;
+      if (window.ImprestNative && window.ImprestNative.isNative && window.ImprestNative.isNative() && window.ImprestNative.signOut) {
+        await window.ImprestNative.signOut().catch(() => {});
+      }
+      if (enabled) await auth.signOut();
+    },
     async pull() { await workspace(); const s = await doc().get(); return s.exists ? s.data().rec || null : null; },
     async info() { await workspace(); const s = await doc().get(); return s.exists ? s.data() : {}; },
     async remove() { await workspace(); if (ws.role !== "owner") throw new Error("Only the owner can erase the cloud copy."); await doc().delete(); },

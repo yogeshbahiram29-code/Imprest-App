@@ -4,7 +4,8 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Network } from '@capacitor/network';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
-import type { ImprestNativeBridge } from '../types/global';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import type { ImprestNativeBridge, NativeGoogleCredential } from '../types/global';
 
 function utf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -188,6 +189,42 @@ export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
     onNetworkChange(cb: (c: boolean) => void): () => void {
       networkListeners.add(cb);
       return () => networkListeners.delete(cb);
+    },
+
+    async signInWithGoogle(): Promise<NativeGoogleCredential | null> {
+      try {
+        const result = await FirebaseAuthentication.signInWithGoogle({
+          skipNativeAuth: true,
+        });
+        const idToken = result.credential?.idToken;
+        if (!idToken) {
+          throw new Error(
+            'Native Google Sign-In did not return an ID token. Check that android/app/google-services.json matches this app and the signing SHA-1 is registered in Firebase Console.'
+          );
+        }
+        return {
+          idToken,
+          accessToken: result.credential?.accessToken || undefined,
+        };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code || '')
+            : '';
+        if (code === '12501' || /cancel/i.test(msg)) {
+          return null;
+        }
+        throw err;
+      }
+    },
+
+    async signOut(): Promise<void> {
+      try {
+        await FirebaseAuthentication.signOut();
+      } catch {
+        // Ignore if native Google session is already signed out
+      }
     },
   };
 

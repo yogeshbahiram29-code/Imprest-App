@@ -142,3 +142,86 @@ describe('MSETCL Office Suite — Official Letters, Shift/Attendance, TA FA-02, 
     expect(html).toContain('Monthly OT Covering');
   });
 });
+
+describe('MSETCL Office Suite — Native Capacitor Google Sign-In bridge', () => {
+  it('cloud.js uses ImprestNative.signInWithGoogle + signInWithCredential and calls native signOut', async () => {
+    const calls: string[] = [];
+    const code = fs.readFileSync(path.join(MODULES_DIR, 'cloud.js'), 'utf8');
+    const mockUser = { uid: 'u1', email: 'ae@mahatransco.in' };
+    const authMock = {
+      currentUser: null as typeof mockUser | null,
+      onAuthStateChanged: () => () => {},
+      signInWithRedirect: async () => {
+        calls.push('redirect');
+      },
+      signInWithPopup: async () => {
+        calls.push('popup');
+      },
+      signInWithCredential: async (cred: unknown) => {
+        calls.push(`credential:${JSON.stringify(cred)}`);
+        authMock.currentUser = mockUser;
+      },
+      signOut: async () => {
+        calls.push('webSignOut');
+        authMock.currentUser = null;
+      },
+    };
+    const firebaseMock = {
+      apps: [] as unknown[],
+      initializeApp: () => {
+        firebaseMock.apps.push({});
+      },
+      auth: Object.assign(() => authMock, {
+        GoogleAuthProvider: {
+          credential: (idToken: string, accessToken?: string) => ({ idToken, accessToken }),
+        },
+      }),
+      firestore: () => ({}),
+    };
+    const sandbox: Record<string, unknown> = {
+      console,
+      Promise,
+      Object,
+      Array,
+      String,
+      RegExp,
+      Set,
+      Error,
+      matchMedia: () => ({ matches: false }),
+      IMPREST_FIREBASE: FIREBASE_CONFIG,
+      firebase: firebaseMock,
+      location: { hostname: 'localhost', protocol: 'https:' },
+      navigator: { userAgent: 'Android', onLine: true },
+      ImprestNative: {
+        isNative: () => true,
+        signInWithGoogle: async () => {
+          calls.push('nativeSignIn');
+          return { idToken: 'mock-id-token', accessToken: 'mock-access-token' };
+        },
+        signOut: async () => {
+          calls.push('nativeSignOut');
+        },
+      },
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(code, sandbox, { filename: 'cloud.js' });
+
+    const cloud = sandbox.ImprestCloud as {
+      signIn: () => Promise<typeof mockUser | null>;
+      signOut: () => Promise<void>;
+      redirectError: () => Promise<unknown>;
+    };
+
+    expect(await cloud.redirectError()).toBeNull();
+    const user = await cloud.signIn();
+    expect(user).toEqual(mockUser);
+    expect(calls).toEqual([
+      'nativeSignIn',
+      'credential:{"idToken":"mock-id-token","accessToken":"mock-access-token"}',
+    ]);
+
+    await cloud.signOut();
+    expect(calls.slice(-2)).toEqual(['nativeSignOut', 'webSignOut']);
+  });
+});

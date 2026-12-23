@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def keystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def keystoreAlias = System.getenv('ANDROID_KEY_ALIAS')
+def keystoreKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+def hasSigningEnv = keystorePath && file(keystorePath).exists() && keystorePassword && keystoreAlias && keystoreKeyPassword
+
 android {
     namespace "in.mahatransco.walchandnagar.officesuite"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,10 +22,28 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasSigningEnv) {
+            release {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keystoreAlias
+                keyPassword keystoreKeyPassword
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasSigningEnv) {
+                signingConfig signingConfigs.release
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasSigningEnv) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
@@ -44,11 +68,9 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+def servicesJSON = file('google-services.json')
+if (servicesJSON.exists() && servicesJSON.text.trim()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.info("google-services.json not found, google-services plugin not applied. Native Google Sign-In requires google-services.json.")
 }
