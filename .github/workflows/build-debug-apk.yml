@@ -1,0 +1,71 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload app-debug.apk as Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSETCL-Office-Suite-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Publish Debug APK to GitHub Pre-Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-debug
+          name: MSETCL Office Suite v1.0.0 (Debug APK)
+          prerelease: true
+          make_latest: 'false'
+          body: |
+            Automated debug APK built from `${{ github.sha }}` (Vite + TypeScript + Capacitor 6, Java 21, Android SDK 34).
+
+            - **App ID:** `in.mahatransco.walchandnagar.officesuite`
+            - **App Name:** `MSETCL Office Suite`
+            - **Firebase:** Web SDK compat (`imprest-auto`); no `google-services.json` required for debug build.
+            - **Note:** Release keystore / `assembleRelease` intentionally deferred pending device testing.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
