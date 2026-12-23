@@ -144,7 +144,7 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 @page land { size: 11in 8.5in; margin: 0; }
 @media print {
   body { background: #fff; padding: 0; }
-  header.top, nav.tabs, main > :not(#printArea), #printArea > :not(.pages), .noprint { display: none !important; }
+  header.top, nav.tabs, main > :not(#printArea):not(.letter-studio), #printArea > :not(.pages), .noprint { display: none !important; }
   main { display: block; padding: 0; max-width: none; }
   #printArea { display: block !important; }
   .pages { display: block; }
@@ -1167,9 +1167,17 @@ details.form-group[open] summary { margin-bottom: 10px; }
   .tab-enter, dialog, .toast-pill, .kv-dot, .sync-dot, .cf-pulse, .cf-node { animation: none !important; transition: none !important; }
 }
 @media print {
-  .sticky-action-bar, .toast-host, #moreSheet, .balance-heroes, .quick-actions { display: none !important; }
+  html, body { background: #fff !important; background-image: none !important; padding: 0 !important; margin: 0 !important; width: auto !important; }
+  main { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  main > :not(#printArea):not(.letter-studio) { display: none !important; }
+  .letter-studio { display: block !important; padding: 0 !important; margin: 0 !important; }
+  #printArea { display: block !important; padding: 0 !important; margin: 0 !important; }
+  .pages { display: block !important; gap: 0 !important; }
+  header.top, nav.tabs, aside.sidebar, .imp-subnav, .grid-flow-bg, .sticky-action-bar, .toast-host, #moreSheet, .balance-heroes, .quick-actions, .noprint { display: none !important; }
   .sticky-col-wrap { overflow: visible !important; border: 0 !important; }
   .tab-enter { animation: none !important; }
+  .pagebox:last-child { break-after: auto !important; }
+  body::after { display: none !important; }
 }
 </style>
 </head>

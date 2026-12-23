@@ -243,5 +243,10 @@ describe('MSETCL Office Suite — Native Capacitor Google Sign-In bridge', () =>
     expect(capTs).toContain("registerPlugin<NativePrintPlugin>('NativePrint')");
     expect(capTs).toContain('window.print = () =>');
     expect(appJs).not.toContain('URL.revokeObjectURL(a.href)');
+
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+    expect(indexHtml).toContain('main > :not(#printArea):not(.letter-studio)');
+    expect(indexHtml).toContain('.letter-studio { display: block !important;');
+    expect(indexHtml).toContain('.pagebox:last-child { break-after: auto !important; }');
   });
 });

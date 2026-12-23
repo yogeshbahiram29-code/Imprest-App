@@ -1466,6 +1466,7 @@
   }
   window.addEventListener("resize", fitPages);
   applyFont();
+  try { applyPaper(); } catch {}
   if ("serviceWorker" in navigator && location.protocol === "https:" && !(window.ImprestNative && window.ImprestNative.isNative())) navigator.serviceWorker.register("sw.js").catch(() => {});
   $("#lockBtn").addEventListener("click", () => lock());
   $("#sbLockBtn") && $("#sbLockBtn").addEventListener("click", () => lock());
