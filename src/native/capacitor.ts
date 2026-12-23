@@ -4,6 +4,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Network } from '@capacitor/network';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import type { ImprestNativeBridge, NativeGoogleCredential } from '../types/global';
 
@@ -65,7 +66,7 @@ export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
         return;
       }
       const activeNav = document.querySelector(
-        'nav.tabs button[aria-current="page"], aside.sidebar button[aria-current="page"]'
+        'nav.tabs button[data-tab][aria-current="page"], aside.sidebar button[data-tab][aria-current="page"], #moreSheet button[data-tab][aria-current="page"]'
       ) as HTMLElement | null;
       const currentTab = activeNav?.dataset?.tab;
       if (window.ImprestApp && currentTab && currentTab !== 'home') {
@@ -226,8 +227,31 @@ export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
         // Ignore if native Google session is already signed out
       }
     },
+
+    async setTheme(theme: 'light' | 'dark'): Promise<void> {
+      const color = theme === 'dark' ? '#0A0F1E' : '#1E3A8A';
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', color);
+      if (!isNative) return;
+      try {
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setBackgroundColor({ color });
+      } catch {
+        // Ignore on unsupported devices
+      }
+    },
   };
 
   window.ImprestNative = bridge;
+  try {
+    const saved = localStorage.getItem('imprest_theme');
+    const prefersDark =
+      typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+    const initialTheme: 'light' | 'dark' =
+      saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light';
+    await bridge.setTheme(initialTheme);
+  } catch {
+    // ignore
+  }
   return bridge;
 }

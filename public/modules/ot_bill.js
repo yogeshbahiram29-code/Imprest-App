@@ -184,7 +184,8 @@
       cur.ym = otYM;
       const tot = calcTotal(cur);
       printHtml = `<div class="pagebox landbox" data-group="ot">${renderOTFormPage(cur)}</div>`;
-      panel = `<div class="grid">
+      panel = `<details class="form-group" open><summary>👤 Employee &amp; Month Details</summary>
+        <div class="grid">
           <label>Month<input type="month" id="otYMInp" value="${esc(otYM)}"></label>
           <label style="grid-column:span 2">Staff Master मधून कर्मचारी निवडा
             <select id="otStaffSel"><option value="">— कर्मचारी निवडा (किंवा खाली टाईप करा) —</option>
@@ -195,32 +196,34 @@
           <label>Post / Designation<input data-ot="post" value="${esc(cur.post)}" placeholder="Tech-I"></label>
           <label>SAP ID<input data-ot="sapId" value="${esc(cur.sapId)}" placeholder="14701"></label>
           <label>Covering Remark<input data-ot="remark" value="${esc(cur.remark)}" placeholder="-"></label>
-        </div>
+        </div></details>
         <div class="row">
           <button type="button" id="otSyncShift">🔄 Fetch OT Dates from Shift Schedule</button>
-          <span class="hint">Total OT: <b>${fmtHrs(tot)} Hrs</b> (${tot} hrs)</span>
+          <span class="chip pi tab-num">Total OT: ${fmtHrs(tot)} Hrs</span>
         </div>
-        <div style="overflow-x:auto">
+        <div class="sticky-col-wrap">
           <table class="edtbl">
             <thead><tr><th>Date</th><th>Reg From</th><th>Reg To</th><th>OT From</th><th>OT To</th><th>OT Hrs</th><th>Work done during Month / Leave / Other</th><th></th></tr></thead>
             <tbody>${cur.rows.map((r, i) => `<tr>
-              <td><input data-otr="${i}:date" value="${esc(r.date)}" placeholder="13.01.2026" style="width:86px;padding:3px"></td>
-              <td><input data-otr="${i}:regFrom" value="${esc(r.regFrom)}" style="width:44px;padding:3px;text-align:center"></td>
-              <td><input data-otr="${i}:regTo" value="${esc(r.regTo)}" style="width:44px;padding:3px;text-align:center"></td>
-              <td><input data-otr="${i}:otFrom" value="${esc(r.otFrom)}" style="width:44px;padding:3px;text-align:center"></td>
-              <td><input data-otr="${i}:otTo" value="${esc(r.otTo)}" style="width:44px;padding:3px;text-align:center"></td>
-              <td><input data-otr="${i}:hrs" value="${esc(r.hrs)}" style="width:44px;padding:3px;text-align:center;font-weight:700"></td>
-              <td><input data-otr="${i}:work" value="${esc(r.work)}" style="min-width:190px;padding:3px"></td>
+              <td class="sticky-col"><input data-otr="${i}:date" value="${esc(r.date)}" placeholder="13.01.2026" style="width:92px;padding:4px"></td>
+              <td><input data-otr="${i}:regFrom" value="${esc(r.regFrom)}" style="width:48px;padding:4px;text-align:center"></td>
+              <td><input data-otr="${i}:regTo" value="${esc(r.regTo)}" style="width:48px;padding:4px;text-align:center"></td>
+              <td><input data-otr="${i}:otFrom" value="${esc(r.otFrom)}" style="width:48px;padding:4px;text-align:center"></td>
+              <td><input data-otr="${i}:otTo" value="${esc(r.otTo)}" style="width:48px;padding:4px;text-align:center"></td>
+              <td><input data-otr="${i}:hrs" value="${esc(r.hrs)}" style="width:48px;padding:4px;text-align:center;font-weight:700"></td>
+              <td><input data-otr="${i}:work" value="${esc(r.work)}" style="min-width:190px;padding:4px"></td>
               <td><button type="button" class="danger" data-otrdel="${i}" style="padding:3px 7px">✕</button></td>
             </tr>`).join("")}</tbody>
           </table>
         </div>
         <div class="row">
           <button type="button" id="otAddRow">+ Add OT Row</button>
-          <button type="button" class="primary" id="otSave">💾 Save Employee OT Bill</button>
           <button type="button" id="otNew">+ New Employee Form</button>
-          <button type="button" class="primary" id="otPrintAll">⎙ Print Full Set (Covering + All ${monthBills.length || 1} Employees)</button>
-          <button type="button" id="otPrintOne">Print Only This Form</button>
+        </div>
+        <div class="sticky-action-bar">
+          <button type="button" class="primary" id="otSave">💾 Save OT Bill</button>
+          <button type="button" class="primary" id="otPrintAll">⎙ Print Full Set (${monthBills.length || 1})</button>
+          <button type="button" id="otPrintOne">Preview / PDF</button>
         </div>`;
     } else {
       const covHtml = `<div class="pagebox" data-group="otcov">${renderOTCoveringPage(otYM, monthBills, logos)}</div>`;

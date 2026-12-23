@@ -23,6 +23,7 @@ export interface ImprestNativeBridge {
   onNetworkChange(cb: (connected: boolean) => void): () => void;
   signInWithGoogle(): Promise<NativeGoogleCredential | null>;
   signOut(): Promise<void>;
+  setTheme(theme: 'light' | 'dark'): Promise<void>;
 }
 
 export interface BillRow {

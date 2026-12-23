@@ -372,6 +372,7 @@
           <div class="kpi"><span>भाडे + प्रत्यक्ष खर्च</span><b>₹${(c.totFare + c.totAct).toFixed(2)}</b></div>
           <div class="kpi"><span>एकूण देय रक्कम</span><b>₹${c.net.toFixed(2)}</b></div>
         </div>
+        <details class="form-group" open><summary>👤 Employee &amp; Pay Details</summary>
         <div class="grid">
           <label style="grid-column:1/-1">Staff Master मधून कर्मचारी निवडा
             <select id="taStaff"><option value="">— कर्मचारी निवडा (किंवा खाली टाईप करा) —</option>
@@ -390,38 +391,39 @@
           <label>मुळ वेतन रु<input data-ta="basicPay" value="${esc(ta.basicPay)}"></label>
           <label>दैनिक भत्ता दर (₹/दिवस)<input type="number" data-ta="daRate" value="${esc(ta.daRate)}"></label>
           <label>आगाऊ रक्कम / Advance (₹)<input type="number" data-ta="advance" value="${esc(ta.advance)}"></label>
-        </div>
-        <div style="overflow-x:auto">
+        </div></details>
+        <div class="sticky-col-wrap">
           <table class="edtbl">
             <thead><tr><th>निर्गमन (ठिकाण / ता. / वेळ)</th><th>आगमन (ठिकाण / ता. / वेळ)</th><th>वाहन / कि.मी. / दर</th><th>DA दिवस</th><th>भाडे / खर्च</th><th>प्रयोजन</th><th>एकूण</th><th></th></tr></thead>
             <tbody>${ta.rows.map((r, i) => `<tr>
-              <td><input data-tar="${i}:depPlace" value="${esc(r.depPlace)}" placeholder="ठिकाण" style="width:70px;padding:3px"><input data-tar="${i}:depDate" value="${esc(r.depDate)}" placeholder="तारीख" style="width:76px;padding:3px"><input data-tar="${i}:depTime" value="${esc(r.depTime)}" placeholder="वेळ" style="width:46px;padding:3px"></td>
-              <td><input data-tar="${i}:arrPlace" value="${esc(r.arrPlace)}" placeholder="ठिकाण" style="width:70px;padding:3px"><input data-tar="${i}:arrDate" value="${esc(r.arrDate)}" placeholder="तारीख" style="width:76px;padding:3px"><input data-tar="${i}:arrTime" value="${esc(r.arrTime)}" placeholder="वेळ" style="width:46px;padding:3px"></td>
-              <td><input data-tar="${i}:veh" value="${esc(r.veh)}" placeholder="दुचाकी" style="width:56px;padding:3px"><input data-tar="${i}:km" value="${esc(r.km)}" placeholder="Km" style="width:42px;padding:3px"><input data-tar="${i}:kmRate" value="${esc(r.kmRate)}" placeholder="दर" style="width:38px;padding:3px"></td>
-              <td><input data-tar="${i}:daDays" value="${esc(r.daDays)}" placeholder="दिवस" style="width:42px;padding:3px;text-align:center"></td>
-              <td><input data-tar="${i}:fareAmt" value="${esc(r.fareAmt)}" placeholder="भाडे" style="width:48px;padding:3px"><input data-tar="${i}:actAmt" value="${esc(r.actAmt)}" placeholder="खर्च" style="width:48px;padding:3px"></td>
-              <td><input data-tar="${i}:purpose" value="${esc(r.purpose)}" placeholder="प्रयोजन" style="min-width:120px;padding:3px"></td>
-              <td><b>₹${c.calcRows[i].rowTot}</b></td>
+              <td class="sticky-col"><input data-tar="${i}:depPlace" value="${esc(r.depPlace)}" placeholder="ठिकाण" style="width:74px;padding:4px"><input data-tar="${i}:depDate" value="${esc(r.depDate)}" placeholder="तारीख" style="width:78px;padding:4px"><input data-tar="${i}:depTime" value="${esc(r.depTime)}" placeholder="वेळ" style="width:50px;padding:4px"></td>
+              <td><input data-tar="${i}:arrPlace" value="${esc(r.arrPlace)}" placeholder="ठिकाण" style="width:74px;padding:4px"><input data-tar="${i}:arrDate" value="${esc(r.arrDate)}" placeholder="तारीख" style="width:78px;padding:4px"><input data-tar="${i}:arrTime" value="${esc(r.arrTime)}" placeholder="वेळ" style="width:50px;padding:4px"></td>
+              <td><input data-tar="${i}:veh" value="${esc(r.veh)}" placeholder="दुचाकी" style="width:60px;padding:4px"><input data-tar="${i}:km" value="${esc(r.km)}" placeholder="Km" style="width:44px;padding:4px"><input data-tar="${i}:kmRate" value="${esc(r.kmRate)}" placeholder="दर" style="width:40px;padding:4px"></td>
+              <td><input data-tar="${i}:daDays" value="${esc(r.daDays)}" placeholder="दिवस" style="width:44px;padding:4px;text-align:center"></td>
+              <td><input data-tar="${i}:fareAmt" value="${esc(r.fareAmt)}" placeholder="भाडे" style="width:52px;padding:4px"><input data-tar="${i}:actAmt" value="${esc(r.actAmt)}" placeholder="खर्च" style="width:52px;padding:4px"></td>
+              <td><input data-tar="${i}:purpose" value="${esc(r.purpose)}" placeholder="प्रयोजन" style="min-width:120px;padding:4px"></td>
+              <td><b class="tab-num">₹${c.calcRows[i].rowTot}</b></td>
               <td><button type="button" class="danger" data-tadel="${i}" style="padding:3px 7px">✕</button></td>
             </tr>`).join("")}</tbody>
           </table>
         </div>
-        <div style="border-top:1px solid var(--line);padding-top:10px">
-          <div class="row" style="justify-content:space-between;margin-bottom:6px">
-            <b style="font-size:.88rem">टिप :- (Add / Edit / Delete)</b>
-            <button type="button" id="taAddNote" style="padding:4px 10px;font-size:.8rem">+ टिप जोडा</button>
+        <details class="form-group"><summary>📝 टिप / Notes (${getNotes(ta).length})</summary>
+          <div class="row" style="justify-content:flex-end;margin-bottom:6px">
+            <button type="button" id="taAddNote">+ टिप जोडा</button>
           </div>
           <div class="list">${getNotes(ta).map((n, ni) => `<div class="row" style="flex-wrap:nowrap">
-            <input data-tanote="${ni}" value="${esc(n)}" style="flex:1;padding:6px 8px;font-size:.86rem">
-            <button type="button" class="danger" data-tanotedel="${ni}" style="padding:4px 8px;font-size:.8rem">✕</button>
+            <input data-tanote="${ni}" value="${esc(n)}" style="flex:1;padding:8px 10px;font-size:.86rem">
+            <button type="button" class="danger" data-tanotedel="${ni}" style="padding:4px 10px">✕</button>
           </div>`).join("") || '<span class="hint">कोणतीही टिप नाही. वर "+ टिप जोडा" वरून जोडा.</span>'}</div>
-        </div>
+        </details>
         <div class="row">
           <button type="button" id="taAddRow">+ प्रवास फेरी जोडा</button>
-          <button type="button" class="primary" id="taSave">💾 Save Employee TA Bill</button>
           <button type="button" id="taNew">+ New Employee Form</button>
-          <button type="button" class="primary" id="taPrintAll">⎙ Print Full Set (Covering + All ${monthBills.length || 1} Employees)</button>
-          <button type="button" id="taPrint">Print Only This Form</button>
+        </div>
+        <div class="sticky-action-bar">
+          <button type="button" class="primary" id="taSave">💾 Save TA Bill</button>
+          <button type="button" class="primary" id="taPrintAll">⎙ Print Full Set (${monthBills.length || 1})</button>
+          <button type="button" id="taPrint">Preview / PDF</button>
         </div>
         <p class="hint">शब्दात: <b>${esc(c.words)}</b> · Save केल्यावर हा कर्मचारी आपोआप <b>Monthly TA Covering</b> मध्ये जोडला जातो.</p>`;
     } else {

@@ -160,11 +160,11 @@
         <button type="button" id="shAddRow">+ Add Row</button>
         ${activeStaff.length ? `<select id="shPickStaff" style="width:auto"><option value="">+ Add from Staff Master…</option>${activeStaff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.designation ? " (" + esc(s.designation) + ")" : ""} [${esc(s.category || "Regular")}]</option>`).join("")}</select>` : ""}
       </div>
-      <div style="overflow-x:auto">
+      <div class="sticky-col-wrap">
         <table class="edtbl">
           <thead><tr><th>Employee (Regular / OS)</th><th>Row</th>${info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.d}<br><small>${x.dow[0]}</small></th>`).join("")}<th></th></tr></thead>
           <tbody>${rows.length ? rows.map((r, ri) => `
-            <tr><td rowspan="3" style="vertical-align:middle;min-width:165px">
+            <tr><td rowspan="3" class="sticky-col" style="vertical-align:middle;min-width:168px">
                 <input data-shname="${ri}" value="${esc(r.name)}" style="width:100%;padding:4px 6px;font-size:.8rem;margin-bottom:4px">
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:3px">
                   <select data-shcat="${ri}" title="Category" style="padding:2px;font-size:.7rem"><option value="Regular" ${r.category !== "Outsource" ? "selected" : ""}>Regular</option><option value="Outsource" ${r.category === "Outsource" ? "selected" : ""}>OS</option></select>
@@ -454,24 +454,24 @@
         <label>दिनांक (पत्रावर)<input id="attDateInp" value="${esc(attRefDate)}" placeholder="०१.०३.२०२६"></label>
         <label style="grid-column:span 2">प्रमाणपत्र ओळ (रिकामी ठेवल्यास गणवेश = होय नुसार ऑटोमॅटिक येते)<input id="attCertInp" value="${esc(attCertCustom)}" placeholder="${esc(autoUniformCert(staffRows) || "गणवेश = होय निवडा...")}"></label>
       </div>
-      <div style="overflow-x:auto"><table class="edtbl">
+      <div class="sticky-col-wrap"><table class="edtbl">
         <thead><tr><th>नाव</th><th>भ.नि.नि./SAP</th><th>पद</th><th>EL (अर्जित)</th><th>HPL (अर्धसरा.)</th><th>CL(कि) / PH(वै)</th><th>EOL (गैरहजर)</th><th>Leave</th><th>वाहन</th><th>गणवेश</th><th>मुख्यालयी</th><th>निवासी</th><th>रात्रपाळी</th><th>आठवडा सुट्टी</th><th>शेरा</th><th></th></tr></thead>
         <tbody>${staffRows.map((r, i) => `<tr>
-          <td><input data-sa="${i}:name" value="${esc(r.name)}" style="min-width:120px;padding:3px"></td>
-          <td><input data-sa="${i}:sap" value="${esc(r.sap)}" style="width:82px;padding:3px"></td>
-          <td><input data-sa="${i}:post" value="${esc(r.post)}" style="width:82px;padding:3px"></td>
-          <td><input data-sa="${i}:el" value="${esc(r.el)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:hpl" value="${esc(r.hpl)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:cl" value="${esc(r.cl)}" placeholder="-" style="width:105px;padding:3px"></td>
-          <td><input data-sa="${i}:abs" value="${esc(r.abs)}" placeholder="-" style="width:54px;padding:3px;text-align:center"></td>
-          <td><button type="button" data-saleave="${i}" style="padding:3px 7px;font-size:.74rem;white-space:nowrap">+ Leave</button></td>
-          <td><input data-sa="${i}:veh" value="${esc(r.veh)}" style="width:40px;padding:3px"></td>
+          <td class="sticky-col"><input data-sa="${i}:name" value="${esc(r.name)}" style="min-width:130px;padding:4px"></td>
+          <td><input data-sa="${i}:sap" value="${esc(r.sap)}" style="width:82px;padding:4px"></td>
+          <td><input data-sa="${i}:post" value="${esc(r.post)}" style="width:82px;padding:4px"></td>
+          <td><input data-sa="${i}:el" value="${esc(r.el)}" placeholder="-" style="width:58px;padding:4px;text-align:center"></td>
+          <td><input data-sa="${i}:hpl" value="${esc(r.hpl)}" placeholder="-" style="width:58px;padding:4px;text-align:center"></td>
+          <td><input data-sa="${i}:cl" value="${esc(r.cl)}" placeholder="-" style="width:105px;padding:4px"></td>
+          <td><input data-sa="${i}:abs" value="${esc(r.abs)}" placeholder="-" style="width:54px;padding:4px;text-align:center"></td>
+          <td><button type="button" data-saleave="${i}" style="padding:3px 8px;font-size:.74rem;white-space:nowrap">+ Leave</button></td>
+          <td><input data-sa="${i}:veh" value="${esc(r.veh)}" style="width:42px;padding:4px"></td>
           <td><select data-sa="${i}:uni" style="padding:3px;font-size:.78rem"><option value="नाही" ${r.uni !== "होय" ? "selected" : ""}>नाही</option><option value="होय" ${r.uni === "होय" ? "selected" : ""}>होय</option></select></td>
-          <td><input data-sa="${i}:hq" value="${esc(r.hq)}" style="width:40px;padding:3px"></td>
-          <td><input data-sa="${i}:qtr" value="${esc(r.qtr)}" style="width:40px;padding:3px"></td>
-          <td><input data-sa="${i}:nights" value="${esc(r.nights)}" style="width:38px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:offs" value="${esc(r.offs)}" style="width:80px;padding:3px"></td>
-          <td><input data-sa="${i}:remark" value="${esc(r.remark)}" style="min-width:95px;padding:3px"></td>
+          <td><input data-sa="${i}:hq" value="${esc(r.hq)}" style="width:42px;padding:4px"></td>
+          <td><input data-sa="${i}:qtr" value="${esc(r.qtr)}" style="width:42px;padding:4px"></td>
+          <td><input data-sa="${i}:nights" value="${esc(r.nights)}" style="width:40px;padding:4px;text-align:center"></td>
+          <td><input data-sa="${i}:offs" value="${esc(r.offs)}" style="width:80px;padding:4px"></td>
+          <td><input data-sa="${i}:remark" value="${esc(r.remark)}" style="min-width:95px;padding:4px"></td>
           <td><button type="button" class="danger" data-sadel="${i}" style="padding:3px 7px">✕</button></td>
         </tr>`).join("")}</tbody></table></div>`;
     } else {
@@ -481,10 +481,10 @@
         <button type="button" id="osSyncMaster">👥 Refresh from Staff Master</button>
         <button type="button" id="osAddRow">+ Add OS Employee</button>
       </div>
-      <div style="overflow-x:auto"><table class="edtbl">
+      <div class="sticky-col-wrap"><table class="edtbl">
         <thead><tr><th>Employee</th><th>Post</th>${info.days.map(x => `<th>${x.d}</th>`).join("")}<th>OT</th><th></th></tr></thead>
         <tbody>${osRows.map((r, i) => `<tr>
-          <td><input data-os="${i}:name" value="${esc(r.name)}" style="min-width:130px;padding:4px"></td>
+          <td class="sticky-col"><input data-os="${i}:name" value="${esc(r.name)}" style="min-width:130px;padding:4px"></td>
           <td><input data-os="${i}:post" value="${esc(r.post)}" style="width:66px;padding:4px"></td>
           ${info.days.map(x => `<td><button type="button" class="cellbtn os-${esc((r.days && r.days[x.d]) || "")}" data-oscell="${i}:${x.d}">${esc((r.days && r.days[x.d]) || "·")}</button></td>`).join("")}
           <td><input data-os="${i}:ot" value="${esc(r.ot || 0)}" style="width:40px;padding:4px;text-align:center"></td>

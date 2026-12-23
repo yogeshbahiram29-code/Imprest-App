@@ -140,7 +140,17 @@
   window.addEventListener("online", () => { if (localStorage.getItem(PENDING_KEY)) pushNow(); if (cryptoKey) renderMeta(); });
   window.addEventListener("offline", () => { if (cryptoKey) { renderMeta(); toast("⚠ Internet geli – navin entry save honar nahi."); } });
   let syncText = "";
-  function setSync(s) { syncText = s; const el = $("#syncState"); if (el) el.textContent = s; }
+  function updateSyncDot(s) {
+    const dot = $("#syncDot"), lbl = $("#syncDotLbl");
+    if (!dot || !lbl) return;
+    if (!cloudOn()) { dot.className = "sync-dot"; lbl.textContent = "Local"; return; }
+    const online = window.ImprestNative ? window.ImprestNative.isOnline() : navigator.onLine;
+    const t = String(s || syncText || "");
+    if (!online || /offline|not synced/i.test(t)) { dot.className = "sync-dot offline"; lbl.textContent = "Offline"; }
+    else if (/syncing|saving|push|pull|pending/i.test(t)) { dot.className = "sync-dot syncing"; lbl.textContent = "Syncing"; }
+    else { dot.className = "sync-dot synced"; lbl.textContent = "Synced"; }
+  }
+  function setSync(s) { syncText = s; const el = $("#syncState"); if (el) el.textContent = s; updateSyncDot(s); }
   // Bring this phone's copy up to date with the cloud copy (newest wins).
   async function syncDown() {
     if (!Cloud.enabled || !Cloud.user) return;
@@ -307,7 +317,22 @@
       catch (e) { if (e.code === "auth/cancelled-popup-request") { $("#gSign").disabled = false; return; } signInScreen(e.code === "auth/unauthorized-domain" ? "This web address is not allowed yet: add it in Firebase → Authentication → Settings → Authorized domains." : "Sign-in did not finish: " + (e.message || e)); }
     });
   }
-  function toast(text) { const m = $("#meta"); m.dataset.toast = text; renderMeta(text); setTimeout(() => { if (m.dataset.toast === text) { delete m.dataset.toast; renderMeta(); } }, 3500); }
+  function toast(text) {
+    const host = $("#toastHost");
+    if (!host) {
+      const m = $("#meta"); if (!m) return;
+      m.dataset.toast = text; renderMeta(text);
+      setTimeout(() => { if (m.dataset.toast === text) { delete m.dataset.toast; renderMeta(); } }, 3500);
+      return;
+    }
+    const el = document.createElement("div");
+    const t = String(text || "");
+    const cls = /refund|saved|restored|synced|added|imported|copied/i.test(t) ? " ok" : /offline|fail|error|wrong|cannot|restrict|invalid|delete/i.test(t) ? " bad" : "";
+    el.className = "toast-pill" + cls;
+    el.textContent = t;
+    host.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .2s ease"; setTimeout(() => el.remove(), 220); }, 3100);
+  }
 
   // Fonts: the handwriting font is Microsoft's Lucida Handwriting. The user can
   // add their own copy (C:\Windows\Fonts\LHANDW.TTF) once; it stays on this device.
@@ -356,6 +381,7 @@
   };
   function renderMeta(extra) {
     const h1 = document.querySelector("header.top h1");
+    updateSyncDot();
     if (extra) {
       if (h1) h1.textContent = "MSETCL Office Suite";
       $("#meta").innerHTML = esc(extra);
@@ -371,7 +397,7 @@
     const c = controls();
     const chip = c.overall === "OK" ? "" : c.overall.startsWith("CHECK") ? "bad" : "warn";
     $("#meta").innerHTML = offline +
-      `<span>Page from ${Math.max(c.startPage, (Number(state.settings.lastPrinted) || 0) + 1)}</span><span>Opening ${money(state.settings.openingBalance)}</span><span>Balance ${money(c.currentBalance)}</span><span class="chip ${chip}">${esc(c.overall)}</span>`;
+      `<span>Pg ${Math.max(c.startPage, (Number(state.settings.lastPrinted) || 0) + 1)}</span><span>Open ${money(state.settings.openingBalance)}</span><span>Bal ${money(c.currentBalance)}</span><span class="chip ${chip}">${esc(c.overall)}</span>`;
   }
 
   // ---------------------------------------------------------- 1. Payment Received
@@ -416,33 +442,58 @@
 
   // ---------------------------------------------------------- 2. Bills
   function entryCard(r, i) {
-    const title = isReceipt(r) ? (r.isRefund ? `Refund Credit · ${esc(r.J)}` : `Payment received · ${esc(r.J)}`) : esc(r.C || "(no agency)");
+    const rec = isReceipt(r);
+    const title = rec ? (r.isRefund ? `Refund Credit · ${esc(r.J)}` : `Payment received · ${esc(r.J)}`) : esc(r.C || "(no agency)");
     const sub = esc(r.F || "");
-    const rejNote = r.rejected ? `<span class="chip rej">REJECTED → ${esc(r.J)} Refunded${r.rejectedReason ? ": " + esc(r.rejectedReason) : ""}</span>` : statusChip(r.V);
-    return `<button class="entry${r.rejected ? " rejected" : ""}" data-edit="${i}">
+    const kindCls = r.rejected ? " rejected" : rec ? " is-receipt" : U(r.J) === "TI" ? " is-ti" : "";
+    const rejNote = r.rejected
+      ? `<span class="chip rej">Rejected · Auto-Refunded${r.rejectedReason ? ": " + esc(r.rejectedReason) : ""}</span>`
+      : r.V === "OK" ? `<span class="chip">Active</span>` : statusChip(r.V);
+    return `<button class="entry${kindCls}" data-edit="${i}">
       <span class="t">${title}</span><span class="a">${money(r.D)}</span>
-      <span class="s"><span class="chip pi">${esc(r.J || "?")}</span>${esc(r.E || "no date")}${r.G ? " · C.V. " + esc(r.G) : ""}${r.T ? " · page " + esc(r.T) : ""} ${rejNote}<span>${sub}</span></span>
+      <span class="s"><span class="chip ${U(r.J) === "TI" ? "warn" : "pi"}">${esc(r.J || "?")}</span>${esc(r.E || "no date")}${r.G ? " · C.V. " + esc(r.G) : ""}${r.T ? " · p." + esc(r.T) : ""} ${rejNote}<span>${sub}</span></span>
     </button>`;
   }
   function viewBills() {
     const c = controls();
-    return `<section class="card">
-      <h2>Step 2 · Bills</h2>
-      <div class="kpis">
-        <div class="kpi"><b>${money(c.currentBalance)}</b><span>Current cash balance</span></div>
-        <div class="kpi"><b>${money(c.piPending)}</b><span>PI pending reimbursement</span></div>
-        <div class="kpi"><b>${money(c.tiOutstanding)}</b><span>TI outstanding</span></div>
-        <div class="kpi"><b>${esc(c.overall)}</b><span>Overall check</span></div>
+    const PI_LIMIT = 5000;
+    const piSpent = Math.max(0, Number(c.piPending) || 0);
+    const pctRaw = Math.round((piSpent / PI_LIMIT) * 100);
+    const pct = Math.min(100, pctRaw);
+    const barCls = pctRaw > 100 ? " over" : pctRaw >= 80 ? " warn" : "";
+    const activeCount = state.bill.filter(r => U(r.B) === "BILL" && !r.rejected).length;
+    const rej = state.bill.filter(r => r.rejected && U(r.B) === "BILL");
+    return `<section class="balance-heroes">
+      <div class="bal-hero pi">
+        <div class="bh-top"><span class="bh-lbl">PI · Permanent Imprest</span><span class="bh-pill">${esc(c.overall)}</span></div>
+        <div class="bh-val">${money(c.currentBalance)}</div>
+        <div class="limit-bar" role="progressbar" aria-valuenow="${pctRaw}" aria-valuemin="0" aria-valuemax="100" aria-label="PI sanctioned limit usage"><div class="limit-fill${barCls}" style="width:${pct}%"></div></div>
+        <div class="bh-sub"><span>Spent / Pending: <b>${money(piSpent)}</b></span><span>Limit: ₹5,000 (${pctRaw}%)</span></div>
+      </div>
+      <div class="bal-hero ti">
+        <div class="bh-top"><span class="bh-lbl">TI · Temporary Imprest</span><span class="bh-pill">${activeCount} Active${rej.length ? ` · ${rej.length} Rej` : ""}</span></div>
+        <div class="bh-val">${money(c.tiOutstanding)}</div>
+        <div class="bh-sub"><span>Opening PI: ${money(state.settings.openingBalance)}</span><span>Page from ${Math.max(c.startPage, (Number(state.settings.lastPrinted) || 0) + 1)}</span></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>Step 2 · Bills &amp; Entries</h2>
+        <span class="hint">${state.bill.length} total</span>
+      </div>
+      <div class="quick-actions">
+        <button type="button" class="primary" id="addPI">+ PI Bill</button>
+        <button type="button" class="primary" id="addTI">+ TI Bill</button>
+        <button type="button" data-go="payment">₹ Payment</button>
+        <button type="button" data-go="print">⎙ Print / PDF</button>
       </div>
       ${(() => {
-        const rej = state.bill.filter(r => r.rejected && U(r.B) === "BILL");
         if (!rej.length) return "";
         const piR = rej.filter(r => U(r.J) === "PI").reduce((a, r) => a + (Number(r.D) || 0), 0);
         const tiR = rej.filter(r => U(r.J) === "TI").reduce((a, r) => a + (Number(r.D) || 0), 0);
         const parts = [piR > 0 ? `PI +${money(piR)}` : "", tiR > 0 ? `TI +${money(tiR)}` : ""].filter(Boolean).join(" · ");
-        return `<div class="msg ok" style="margin-bottom:8px">↩ ${rej.length} rejected bill${rej.length === 1 ? "" : "s"} automatically refunded to balance (${parts}). Tap any bill to inspect or restore.</div>`;
+        return `<div class="msg ok">↩ ${rej.length} rejected bill${rej.length === 1 ? "" : "s"} automatically refunded (${parts}). Tap any bill to inspect or restore.</div>`;
       })()}
-      <div class="row"><button class="primary" id="addPI">+ PI bill</button><button class="primary" id="addTI">+ TI bill</button></div>
       <div class="list">${state.bill.length ? state.bill.map(entryCard).join("") : '<p class="hint">No entries yet. Start with Step 1, Payment Received.</p>'}</div>
     </section>`;
   }
@@ -1222,18 +1273,27 @@
     const q = hq.trim().toLowerCase();
     const shown = items.filter(([h, k, i]) => (!hm || i.ym === hm) && (!q || i.text.includes(q)));
     return `<section class="card"><h2>History (${state.history.length})</h2>
-      <div class="row"><input id="hq" placeholder="Search: vendor, C/V No., amount…" value="${esc(hq)}">
+      <div class="grid" style="grid-template-columns:1fr auto"><input id="hq" placeholder="Search: vendor, C/V No., amount…" value="${esc(hq)}">
       <select id="hm" style="width:auto"><option value="">All months</option>${months.map(m => `<option ${m === hm ? "selected" : ""} value="${m}">${m}</option>`).join("")}</select></div>
       <p class="hint">"Start new bills" kelyavar juni batch ithe yete. View = fakt baghne / print.</p></section>
-      ${shown.length ? shown.map(([h, k, i]) => `<section class="card">
-        <h2 style="margin-bottom:4px">${esc(i.month)}${h.closed ? " · " + esc(h.label || h.closed) + " (closed)" : ""}${h.conflict ? " · backup copy (not closed)" : ""}</h2>
+      ${shown.length ? shown.map(([h, k, i]) => {
+        const badge = h.closed
+          ? `<span class="chip pi">Closed · ${esc(h.label || h.closed)}</span>`
+          : h.conflict ? `<span class="chip warn">Backup Copy</span>` : `<span class="chip">Archived</span>`;
+        const balVal = (h.closed === "TI" ? 0 : num(h.settings.openingBalance)) + i.recv - i.paid;
+        return `<section class="card">
+        <div class="row" style="justify-content:space-between;align-items:center"><h2>${esc(i.month)}</h2>${badge}</div>
         ${h.conflict ? `<p class="hint" style="margin:0">Don phone/PC var eka veli badal zale tevha app ne thevleli <b>backup copy</b>. Hi batch close zali nahi – current bills tashich aahet. Current sarkhich asel tar Delete kara.</p>` : ""}
-        <p class="hint" style="margin:0">Saved ${esc(new Date(h.saved).toLocaleDateString("en-IN"))} · from page ${esc(h.settings.startPage)} · ${h.bill.length} entries</p>
-        <p style="margin:6px 0">Received ${money(i.recv)} · Paid ${money(i.paid)} · Balance ${money((h.closed === "TI" ? 0 : num(h.settings.openingBalance)) + i.recv - i.paid)}</p>
-        <p class="hint" style="margin:0">PI: ${i.pi} bill${i.pi === 1 ? "" : "s"} · TI: ${i.ti}</p>
+        <p class="hint" style="margin:0">Saved ${esc(new Date(h.saved).toLocaleDateString("en-IN"))} · from p.${esc(h.settings.startPage)} · PI ${i.pi} / TI ${i.ti}</p>
+        <div class="kpis">
+          <div class="kpi"><b>${money(i.recv)}</b><span>Received</span></div>
+          <div class="kpi"><b>${money(i.paid)}</b><span>Paid</span></div>
+          <div class="kpi"><b>${money(balVal)}</b><span>Balance</span></div>
+        </div>
         ${q ? `<p class="hint">${h.bill.filter(r => [r.C, r.F, r.G, r.D, r.H].join(" ").toLowerCase().includes(q)).map(r => `• ${esc(r.G == null ? "" : "C/V " + r.G)} ${esc(r.C || r.B)} ₹${esc(r.D)}`).join("<br>")}</p>` : ""}
-        ${h.bill.some(r => r.rejected) ? `<p class="hint" style="color:var(--bad);margin:4px 0">↩ Rejected &amp; Refunded: ${h.bill.filter(r => r.rejected).map(r => `${esc(r.J)} ${esc(r.C || "")} (${money(r.D)})`).join(", ")}</p>` : ""}
-        <div class="row"><button class="primary" data-hview="${k}">View / Print</button>${h.bill.some(r => U(r.B) === "BILL") ? `<button data-hrej="${k}">↩ Reject / Refund Bill</button>` : ""}<button data-hrestore="${k}">${h.closed ? "Back to current" : "Restore…"}</button><button class="danger" data-hdel="${k}">Delete</button></div></section>`).join("")
+        ${h.bill.some(r => r.rejected) ? `<p class="hint" style="margin:2px 0"><span class="chip rej">Rejected · Auto-Refunded</span> ${h.bill.filter(r => r.rejected).map(r => `${esc(r.J)} ${esc(r.C || "")} (${money(r.D)})`).join(", ")}</p>` : ""}
+        <div class="row"><button type="button" class="primary" data-hview="${k}">View / Print</button>${h.bill.some(r => U(r.B) === "BILL") ? `<button type="button" data-hrej="${k}">↩ Reject / Refund</button>` : ""}<button type="button" data-hrestore="${k}">${h.closed ? "Back to current" : "Restore…"}</button><button type="button" class="danger" data-hdel="${k}">Delete</button></div></section>`;
+      }).join("")
         : `<section class="card"><p class="hint">${state.history.length ? "Kahi sapadle nahi." : "Ajun juni batch nahi."}</p></section>`}`;
   }
   function bindHistory() {
@@ -1316,13 +1376,24 @@
 
   // ---------------------------------------------------------- shell
   const IMP_TABS = new Set(["payment", "bills", "print"]);
+  const MORE_TABS_ADMIN = new Set(["staff", "attendance", "ta", "ot", "history", "settings"]);
+  const MORE_TABS_STAFF = new Set(["ot", "settings"]);
   function toggleTheme() {
     const cur = document.documentElement.getAttribute("data-theme");
-    const next = cur === "dark" ? "light" : "dark";
+    const sysDark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+    const isDark = cur === "dark" || (!cur && sysDark);
+    const next = isDark ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     try { localStorage.setItem("imprest_theme", next); } catch {}
+    if (window.ImprestNative && window.ImprestNative.setTheme) window.ImprestNative.setTheme(next).catch(() => {});
   }
-  try { const th = localStorage.getItem("imprest_theme"); if (th) document.documentElement.setAttribute("data-theme", th); } catch {}
+  try {
+    const th = localStorage.getItem("imprest_theme");
+    if (th) {
+      document.documentElement.setAttribute("data-theme", th);
+      if (window.ImprestNative && window.ImprestNative.setTheme) window.ImprestNative.setTheme(th).catch(() => {});
+    }
+  } catch {}
 
   function applyRoleUI() {
     const staff = isStaffMode();
@@ -1330,7 +1401,7 @@
     document.querySelectorAll("aside.sidebar button[data-tab]").forEach(b => {
       b.hidden = staff && !STAFF_TABS.has(b.dataset.tab);
     });
-    document.querySelectorAll("nav.tabs button[data-admin-only]").forEach(b => { b.hidden = staff; });
+    document.querySelectorAll("nav.tabs button[data-admin-only], #moreSheet button[data-admin-only]").forEach(b => { b.hidden = staff; });
     document.querySelectorAll("nav.tabs button[data-staff-nav]").forEach(b => { b.hidden = !staff; });
   }
   function show(t) {
@@ -1339,6 +1410,8 @@
       t = "home";
       toast("Restricted: Staff can only access Shift Schedule, Leaves, TA & OT Bills.");
     }
+    const moreSheet = $("#moreSheet");
+    if (moreSheet && moreSheet.open) moreSheet.close();
     if (t !== "print") viewing = null;
     tab = t;
     const isImp = IMP_TABS.has(t);
@@ -1348,9 +1421,14 @@
       sub.querySelectorAll("button").forEach(b => { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     }
     const navKey = isImp ? "bills" : t;
-    document.querySelectorAll("nav.tabs button, aside.sidebar button[data-tab]").forEach(b => {
+    document.querySelectorAll("nav.tabs button[data-tab], aside.sidebar button[data-tab], #moreSheet button[data-tab]").forEach(b => {
       if (b.dataset.tab === navKey) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    const moreBtn = $("#moreTabBtn");
+    if (moreBtn) {
+      const inMore = isStaffMode() ? MORE_TABS_STAFF.has(navKey) : MORE_TABS_ADMIN.has(navKey);
+      if (inMore) moreBtn.setAttribute("aria-current", "page"); else moreBtn.removeAttribute("aria-current");
+    }
     const main = $("#main"), O = window.OfficeSuite, SA = window.ShiftAttendance, TA = window.TABill, OT = window.OTBill;
     const ctx = { state, save, show, dlg, toast, fitPages, logos: LOGOS };
     if (t === "home" && O) main.innerHTML = O.viewHome(state, controls(), money, LOGOS, isStaffMode());
@@ -1361,6 +1439,9 @@
     else if (t === "ta" && TA) main.innerHTML = TA.viewTA(state, LOGOS);
     else if (t === "ot" && OT) main.innerHTML = OT.viewOT(state, LOGOS);
     else main.innerHTML = t === "payment" ? viewPayment() : t === "bills" ? viewBills() : t === "print" ? viewPrint() : t === "history" ? viewHistory() : viewSettings();
+    main.classList.remove("tab-enter");
+    void main.offsetWidth;
+    main.classList.add("tab-enter");
     main.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => editDialog(Number(b.dataset.edit))));
     main.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => show(b.dataset.go)));
     if (t === "home") { /* hub buttons bound via data-go */ }
@@ -1373,7 +1454,13 @@
     else if (t === "payment") bindPayment(); else if (t === "bills") bindBills(); else if (t === "print") bindPrint(); else if (t === "history") bindHistory(); else bindSettings();
     renderMeta(); window.scrollTo(0, 0);
   }
-  document.querySelectorAll("nav.tabs button, aside.sidebar button[data-tab], #impSubnav button").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
+  document.querySelectorAll("nav.tabs button[data-tab], aside.sidebar button[data-tab], #impSubnav button, #moreSheet button[data-tab]").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
+  const moreTabBtn = $("#moreTabBtn"), moreSheetEl = $("#moreSheet"), moreClose = $("#moreClose");
+  if (moreTabBtn && moreSheetEl) {
+    moreTabBtn.addEventListener("click", () => { applyRoleUI(); moreSheetEl.showModal(); });
+    if (moreClose) moreClose.addEventListener("click", () => moreSheetEl.close());
+    moreSheetEl.addEventListener("click", e => { if (e.target === moreSheetEl) moreSheetEl.close(); });
+  }
   window.addEventListener("resize", fitPages);
   applyFont();
   if ("serviceWorker" in navigator && location.protocol === "https:" && !(window.ImprestNative && window.ImprestNative.isNative())) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -617,14 +617,16 @@
     return `<div class="letter-studio">
       <section class="card noprint">
         <h2>Official Letters &amp; Orders</h2>
-        <div class="row">${TEMPLATES.map(t => `<button type="button" class="${draft.type === t.id ? "primary" : ""}" data-ltpl="${t.id}" style="padding:6px 10px;font-size:.82rem">${esc(t.label)}</button>`).join("")}</div>
-        <div class="grid">
-          <label>Ref No.<input data-lf="refNo" value="${esc(draft.refNo)}"></label>
-          <label>Date<input data-lf="date" value="${esc(draft.date)}"></label>
-          ${extraFields}
-        </div>
-        <div class="row">
-          <button type="button" class="primary" id="letterPrint">⎙ Print / Save PDF</button>
+        <div class="tpl-picker" role="tablist" aria-label="Letter formats">${TEMPLATES.map(t => `<button type="button" class="${draft.type === t.id ? "primary" : ""}" data-ltpl="${t.id}">${esc(t.label)}</button>`).join("")}</div>
+        <details class="form-group" open><summary>✎ Letter Details</summary>
+          <div class="grid">
+            <label>Ref No.<input data-lf="refNo" value="${esc(draft.refNo)}"></label>
+            <label>Date<input data-lf="date" value="${esc(draft.date)}"></label>
+            ${extraFields}
+          </div>
+        </details>
+        <div class="sticky-action-bar">
+          <button type="button" class="primary" id="letterPrint">⎙ Preview / Print / PDF</button>
           <button type="button" id="letterSave">💾 Save to History</button>
         </div>
         ${off.letters.length ? `<details><summary>Saved Letters (${off.letters.length})</summary>
