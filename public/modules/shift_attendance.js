@@ -1,0 +1,678 @@
+/* MSETCL Office Suite — Phase 3: Monthly Shift Schedule + Staff Attendance + Outsource Attendance.
+ * Exact A4 Landscape printable MSETCL registers synced with Staff Master.
+ */
+(function (root) {
+  "use strict";
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const DAYS_SHORT = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const MONTHS_MR = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"];
+
+  function curYM() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+  function daysInYM(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const n = new Date(y, m, 0).getDate();
+    const out = [];
+    for (let d = 1; d <= n; d++) out.push({ d, dow: DAYS_SHORT[new Date(y, m - 1, d).getDay()] });
+    return { y, m, n, days: out, labelEn: `${MONTHS_EN[m - 1]} ${y}`, labelMr: `${MONTHS_MR[m - 1]} ${y}` };
+  }
+  function ensureStore(state) {
+    if (!state.office || typeof state.office !== "object") state.office = {};
+    if (!Array.isArray(state.office.staff)) state.office.staff = [];
+    if (!state.office.shifts) state.office.shifts = {};
+    if (!state.office.staffAtt) state.office.staffAtt = {};
+    if (!state.office.osAtt) state.office.osAtt = {};
+    return state.office;
+  }
+
+  let selYM = curYM();
+  let shiftGroup = "Technician"; // Technician | Vidyut Sahayak | Assistant Engineer
+  let attTab = "staff";          // staff | os
+
+  const SHIFT_GROUPS = ["Technician", "Vidyut Sahayak", "Assistant Engineer"];
+  const SHIFT_CYCLE = ["", "A", "B", "C", "G", "O"];
+  const LEAVE_CYCLE = ["", "CL", "PH", "EL", "HPL", "EOL"];
+  const OS_CYCLE = ["P", "O", "A", "L", ""];
+
+  function getShiftMonth(state, ym) {
+    const off = ensureStore(state);
+    if (!off.shifts[ym]) off.shifts[ym] = { Technician: [], "Vidyut Sahayak": [], "Assistant Engineer": [] };
+    for (const g of SHIFT_GROUPS) if (!Array.isArray(off.shifts[ym][g])) off.shifts[ym][g] = [];
+    return off.shifts[ym];
+  }
+
+  const ROT_ORDER = ["A", "C", "B"]; // A = Night (00-08), C = Evening (16-24), B = Morning (08-16)
+  function fillEmployeeShift(r, info) {
+    r.shift = {};
+    const offDow = r.offDay || "SUN";
+    const startDuty = r.startShift || "A";
+    const pattern = r.pattern || "rot"; // "rot" (A->C->B) | "reliever" (3G + 3 A/C/B) | "gen" (G only)
+
+    if (pattern === "gen") {
+      info.days.forEach(x => { r.shift[x.d] = x.dow === offDow ? "O" : "G"; });
+      return;
+    }
+
+    let curIdx = Math.max(0, ROT_ORDER.indexOf(startDuty));
+    if (pattern === "reliever") {
+      // Reliever pattern (exact MSETCL 4th-man pattern):
+      // Before first Weekly Off: works startDuty (or G if >3 days before off);
+      // After every Weekly Off: 3 days G, then 3 days next shift in A -> C -> B!
+      let seenOff = false, sinceOff = 0;
+      info.days.forEach(x => {
+        if (x.dow === offDow) {
+          r.shift[x.d] = "O";
+          if (seenOff || x.d > 1) curIdx = (curIdx + 1) % 3;
+          seenOff = true; sinceOff = 0;
+        } else if (!seenOff) {
+          r.shift[x.d] = startDuty;
+        } else {
+          sinceOff++;
+          r.shift[x.d] = sinceOff <= 3 ? "G" : ROT_ORDER[curIdx];
+        }
+      });
+      return;
+    }
+
+    // Standard Substation Shift Rotation: works startDuty until Weekly Off, then rotates A -> C -> B after every O!
+    let workedBeforeOff = false;
+    info.days.forEach(x => {
+      if (x.dow === offDow) {
+        r.shift[x.d] = "O";
+        if (workedBeforeOff) curIdx = (curIdx + 1) % 3;
+        workedBeforeOff = false;
+      } else {
+        r.shift[x.d] = ROT_ORDER[curIdx];
+        workedBeforeOff = true;
+      }
+    });
+  }
+  function autoFillRotation(rows, info) {
+    const defaultOffs = ["SAT", "SUN", "MON", "TUE", "WED", "THU", "FRI"];
+    const defaultStarts = ["A", "C", "C", "B"];
+    rows.forEach((r, idx) => {
+      if (!r.offDay) r.offDay = defaultOffs[idx % defaultOffs.length];
+      if (!r.startShift) r.startShift = defaultStarts[idx % defaultStarts.length];
+      if (!r.pattern) r.pattern = (idx === 3) ? "reliever" : "rot";
+      fillEmployeeShift(r, info);
+    });
+  }
+
+  function shiftPrintPageHTML(groupName, rows, info) {
+    const title = groupName === "Assistant Engineer" ? "ASSISTANT ENGINEER Shift Schedule"
+      : groupName === "Vidyut Sahayak" ? "Vidyut Sahayak Shift Schedule"
+      : "Technician Shift Schedule";
+    const dayH = info.days.map(x => `<th>${x.d}</th>`).join("");
+    const dowH = info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.dow}</th>`).join("");
+    const body = rows.length ? rows.map((r, i) => {
+      const mk = (obj, cls = "") => info.days.map(x => `<td class="${cls} ${obj && obj[x.d] === "O" ? "off" : ""}">${esc((obj && obj[x.d]) || "")}</td>`).join("");
+      return `<tr><td rowspan="3">${i + 1}</td><td rowspan="3" class="nm">${esc(r.name)}</td><td class="lbl">Leave</td>${mk(r.leave)}</tr>
+        <tr><td class="lbl"><b>Shift</b></td>${mk(r.shift, "sh")}</tr>
+        <tr><td class="lbl">OT</td>${mk(r.ot)}</tr>`;
+    }).join("") : `<tr><td colspan="${info.n + 3}">No staff added for ${esc(groupName)}</td></tr>`;
+
+    return `<section class="page landscape" style="width:11.69in;height:8.27in">
+      <div class="regwrap">
+        <div class="reghdr">
+          <b>MAHARASHTRA STATE ELECTRICITY TRANSMISSION CO. LTD.</b><br>
+          Name of Sub-Station: 220/132 kV Sub-Station, Walchandnagar<br>
+          <u>${esc(title)} for the Month of ${esc(info.labelEn)}</u>
+        </div>
+        <table class="regtbl shifttbl">
+          <thead>
+            <tr><th rowspan="2" style="width:24px">Sr.</th><th rowspan="2" style="width:135px">Name of Employee</th><th rowspan="2" style="width:36px">Type</th>${dayH}</tr>
+            <tr>${dowH}</tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+        <div class="regfoot">
+          <table class="legtbl"><tr><th>Shift</th><th>Time</th><th>Shift</th><th>Time</th></tr>
+            <tr><td><b>A</b></td><td>00:00 To 08:00</td><td><b>C</b></td><td>16:00 To 24:00</td></tr>
+            <tr><td><b>B</b></td><td>08:00 To 16:00</td><td><b>G</b></td><td>09:00–13:00 / 14:00–18:00 · <b>O</b> = Off</td></tr>
+          </table>
+          <div class="regsig"><b>Additional Executive Engineer</b><br>220/132 kV Sub-Station, Walchandnagar</div>
+        </div>
+      </div></section>`;
+  }
+
+  // ---------------------------------------------------------- Shift Schedule View
+  function viewShift(state) {
+    const info = daysInYM(selYM);
+    const sm = getShiftMonth(state, selYM);
+    const rows = sm[shiftGroup];
+    const activeStaff = ensureStore(state).staff.filter(s => s.status !== "Relieved");
+    const printAllHtml = SHIFT_GROUPS.filter(g => sm[g].length).map(g =>
+      `<div class="pagebox landbox" data-group="shift">${shiftPrintPageHTML(g, sm[g], info)}</div>`
+    ).join("") || `<div class="pagebox landbox" data-group="shift">${shiftPrintPageHTML(shiftGroup, rows, info)}</div>`;
+
+    return `<section class="card noprint">
+      <div class="row" style="justify-content:space-between">
+        <div><h2>Monthly Shift Schedule</h2><p class="hint">Shift सेलवर क्लिक करून A / B / C / G / O बदला. तारखा व वार आपोआप येतात.</p></div>
+        <div class="row"><label style="display:inline-flex;align-items:center;gap:6px">Month <input type="month" id="shYM" value="${esc(selYM)}" style="width:auto"></label>
+          <button type="button" class="primary" id="shPrint">⎙ Print / Save PDF</button></div>
+      </div>
+      <div class="row">
+        <div class="seg" role="group">${SHIFT_GROUPS.map(g => `<button type="button" data-shg="${esc(g)}" aria-pressed="${shiftGroup === g}">${esc(g)} (${sm[g].length})</button>`).join("")}</div>
+        <button type="button" id="shAutoFill">⚡ Auto-Fill Rotation</button>
+        <button type="button" id="shAddRow">+ Add Row</button>
+        ${activeStaff.length ? `<select id="shPickStaff" style="width:auto"><option value="">+ Add from Staff Master…</option>${activeStaff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.designation ? " (" + esc(s.designation) + ")" : ""} [${esc(s.category || "Regular")}]</option>`).join("")}</select>` : ""}
+      </div>
+      <div style="overflow-x:auto">
+        <table class="edtbl">
+          <thead><tr><th>Employee (Regular / OS)</th><th>Row</th>${info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.d}<br><small>${x.dow[0]}</small></th>`).join("")}<th></th></tr></thead>
+          <tbody>${rows.length ? rows.map((r, ri) => `
+            <tr><td rowspan="3" style="vertical-align:middle;min-width:165px">
+                <input data-shname="${ri}" value="${esc(r.name)}" style="width:100%;padding:4px 6px;font-size:.8rem;margin-bottom:4px">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:3px">
+                  <select data-shcat="${ri}" title="Category" style="padding:2px;font-size:.7rem"><option value="Regular" ${r.category !== "Outsource" ? "selected" : ""}>Regular</option><option value="Outsource" ${r.category === "Outsource" ? "selected" : ""}>OS</option></select>
+                  <select data-shoff="${ri}" title="Weekly Off Day" style="padding:2px;font-size:.7rem">${DAYS_SHORT.map(dw => `<option value="${dw}" ${(r.offDay || "SAT") === dw ? "selected" : ""}>Off: ${dw}</option>`).join("")}</select>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px">
+                  <select data-shstart="${ri}" title="Starting Duty" style="padding:2px;font-size:.7rem">${["A","B","C","G"].map(s => `<option value="${s}" ${(r.startShift || "A") === s ? "selected" : ""}>Start: ${s}${s==="A"?" (Night)":""}</option>`).join("")}</select>
+                  <select data-shpat="${ri}" title="Shift Pattern" style="padding:2px;font-size:.7rem">
+                    <option value="rot" ${(r.pattern || "rot") === "rot" ? "selected" : ""}>A→C→B</option>
+                    <option value="reliever" ${r.pattern === "reliever" ? "selected" : ""}>Reliever (G+ACB)</option>
+                    <option value="gen" ${r.pattern === "gen" ? "selected" : ""}>General (G)</option>
+                  </select>
+                </div>
+              </td>
+              <td><small><b>Leave</b></small></td>${info.days.map(x => `<td><button type="button" class="cellbtn lv-${esc((r.leave && r.leave[x.d]) || "")}" data-shlv="${ri}:${x.d}" title="Click: CL / PH / EL / HPL / EOL">${esc((r.leave && r.leave[x.d]) || "·")}</button></td>`).join("")}
+              <td rowspan="3"><button type="button" class="danger" data-shdel="${ri}" style="padding:3px 7px;font-size:.75rem">✕</button></td></tr>
+            <tr><td><b>Shift</b></td>${info.days.map(x => `<td><button type="button" class="cellbtn sh-${esc((r.shift && r.shift[x.d]) || "")}" data-shcell="${ri}:${x.d}">${esc((r.shift && r.shift[x.d]) || "·")}</button></td>`).join("")}</tr>
+            <tr><td><small>OT</small></td>${info.days.map(x => `<td><input data-shot="${ri}:${x.d}" value="${esc((r.ot && r.ot[x.d]) || "")}" placeholder="" style="width:28px;padding:2px;font-size:.7rem;text-align:center"></td>`).join("")}</tr>
+          `).join("") : `<tr><td colspan="${info.n + 3}" class="hint" style="padding:12px">वर "+ Add from Staff Master" किंवा "+ Add Row" वरून Regular किंवा Outsource कर्मचारी जोडा.</td></tr>`}</tbody>
+        </table>
+      </div>
+    </section>
+    <section id="printArea"><div class="pages">${printAllHtml}</div></section>`;
+  }
+
+  function bindShift(ctx) {
+    const sm = getShiftMonth(ctx.state, selYM);
+    const rows = sm[shiftGroup];
+    const info = daysInYM(selYM);
+    const ymEl = document.querySelector("#shYM");
+    if (ymEl) ymEl.addEventListener("change", () => { selYM = ymEl.value || curYM(); ctx.show("shift"); });
+    document.querySelectorAll("[data-shg]").forEach(b => b.addEventListener("click", () => { shiftGroup = b.dataset.shg; ctx.show("shift"); }));
+    const addBtn = document.querySelector("#shAddRow");
+    if (addBtn) addBtn.addEventListener("click", () => { rows.push({ name: "New Employee", category: "Regular", offDay: "SAT", startShift: "A", pattern: "rot", shift: {}, leave: {}, ot: {} }); ctx.save(); ctx.show("shift"); });
+    const pick = document.querySelector("#shPickStaff");
+    if (pick) pick.addEventListener("change", () => {
+      const st = ensureStore(ctx.state).staff.find(x => x.id === pick.value);
+      if (st) { const cat = st.category === "Outsource" ? "Outsource" : "Regular"; rows.push({ staffId: st.id, category: cat, offDay: "SAT", startShift: "A", pattern: "rot", name: st.name + (st.designation ? ` (${st.designation})` : ""), shift: {}, leave: {}, ot: {} }); ctx.save(); ctx.show("shift"); }
+    });
+    const autoBtn = document.querySelector("#shAutoFill");
+    if (autoBtn) autoBtn.addEventListener("click", () => {
+      if (!rows.length) { ctx.toast("आधी किमान १ कर्मचारी जोडा."); return; }
+      autoFillRotation(rows, info); ctx.save(); ctx.toast("Shift rotation भरली आहे!"); ctx.show("shift");
+    });
+    document.querySelectorAll("[data-shname]").forEach(inp => inp.addEventListener("change", () => { rows[Number(inp.dataset.shname)].name = inp.value; ctx.save(); ctx.show("shift"); }));
+    document.querySelectorAll("[data-shcell]").forEach(b => b.addEventListener("click", () => {
+      const [ri, d] = b.dataset.shcell.split(":").map(Number);
+      rows[ri].shift = rows[ri].shift || {};
+      const cur = rows[ri].shift[d] || "";
+      rows[ri].shift[d] = SHIFT_CYCLE[(SHIFT_CYCLE.indexOf(cur) + 1) % SHIFT_CYCLE.length];
+      ctx.save(); ctx.show("shift");
+    }));
+        document.querySelectorAll("[data-shoff]").forEach(sel => sel.addEventListener("change", () => {
+      const r = rows[Number(sel.dataset.shoff)]; r.offDay = sel.value; fillEmployeeShift(r, info); ctx.save(); ctx.show("shift");
+    }));
+    document.querySelectorAll("[data-shstart]").forEach(sel => sel.addEventListener("change", () => {
+      const r = rows[Number(sel.dataset.shstart)]; r.startShift = sel.value; fillEmployeeShift(r, info); ctx.save(); ctx.show("shift");
+    }));
+    document.querySelectorAll("[data-shpat]").forEach(sel => sel.addEventListener("change", () => {
+      const r = rows[Number(sel.dataset.shpat)]; r.pattern = sel.value; fillEmployeeShift(r, info); ctx.save(); ctx.show("shift");
+    }));
+    document.querySelectorAll("[data-shcat]").forEach(sel => sel.addEventListener("change", () => {
+      rows[Number(sel.dataset.shcat)].category = sel.value; ctx.save();
+    }));
+    document.querySelectorAll("[data-shlv]").forEach(b => b.addEventListener("click", () => {
+      const [ri, d] = b.dataset.shlv.split(":").map(Number);
+      rows[ri].leave = rows[ri].leave || {};
+      const cur = rows[ri].leave[d] || "";
+      rows[ri].leave[d] = LEAVE_CYCLE[(LEAVE_CYCLE.indexOf(cur) + 1) % LEAVE_CYCLE.length];
+      if (!rows[ri].leave[d]) delete rows[ri].leave[d];
+      ctx.save(); ctx.show("shift");
+    }));
+    document.querySelectorAll("[data-shot]").forEach(inp => inp.addEventListener("change", () => {
+      const [ri, d] = inp.dataset.shot.split(":").map(Number);
+      const v = inp.value.trim();
+      rows[ri].ot = rows[ri].ot || {};
+      if (v) rows[ri].ot[d] = v; else delete rows[ri].ot[d];
+      ctx.save(); ctx.show("shift");
+    }));
+    document.querySelectorAll("[data-shdel]").forEach(b => b.addEventListener("click", () => { rows.splice(Number(b.dataset.shdel), 1); ctx.save(); ctx.show("shift"); }));
+    const pr = document.querySelector("#shPrint");
+    if (pr) pr.addEventListener("click", () => window.print());
+    ctx.fitPages();
+  }
+
+  // ---------------------------------------------------------- Attendance (Staff Marathi + OS English)
+  function getStaffAtt(state, ym) {
+    const off = ensureStore(state);
+    if (!Array.isArray(off.staffAtt[ym])) {
+      off.staffAtt[ym] = off.staff.filter(s => s.status !== "Relieved" && s.category !== "Outsource").map(s => ({
+        staffId: s.id, name: s.nameMarathi || s.name, sap: s.sapId || "", post: s.designationMarathi || s.designation || "",
+        el: "-", hpl: "-", cl: "-", abs: "-", veh: "होय", uni: "नाही", hq: "होय", qtr: "नाही", nights: "-", offs: "", remark: ""
+      }));
+    }
+    return off.staffAtt[ym];
+  }
+  function getOsAtt(state, ym) {
+    const off = ensureStore(state);
+    if (!Array.isArray(off.osAtt[ym])) {
+      const info = daysInYM(ym);
+      off.osAtt[ym] = off.staff.filter(s => s.status !== "Relieved" && s.category === "Outsource").map(s => {
+        const days = {}; for (let d = 1; d <= info.n; d++) days[d] = "P";
+        return { staffId: s.id, name: s.name, post: s.designation || "Operator", days, ot: 0 };
+      });
+    }
+    return off.osAtt[ym];
+  }
+
+  const MR_LOGO = "data:image/png;base64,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";
+  const toMrDig = s => String(s == null ? "" : s).replace(/[0-9]/g, d => "०१२३४५६७८९"[d]);
+  let attCertCustom = "";
+  function formatUniformSrNos(rows) {
+    const nums = [];
+    rows.forEach((r, i) => {
+      const v = String(r.uni || "").trim().toLowerCase();
+      if (v === "होय" || v === "hoy" || v === "yes") nums.push(i + 1);
+    });
+    if (!nums.length) return "";
+    const padMr = n => toMrDig(String(n).padStart(2, "0"));
+    const ranges = [];
+    let s = nums[0], e = nums[0];
+    for (let k = 1; k < nums.length; k++) {
+      if (nums[k] === e + 1) e = nums[k];
+      else { ranges.push(s === e ? padMr(s) : `${padMr(s)} ते ${padMr(e)}`); s = e = nums[k]; }
+    }
+    ranges.push(s === e ? padMr(s) : `${padMr(s)} ते ${padMr(e)}`);
+    return ranges.join(", ");
+  }
+  function autoUniformCert(rows) {
+    if (attCertCustom.trim()) return attCertCustom.trim();
+    const sr = formatUniformSrNos(rows);
+    if (!sr) return "";
+    return `प्रमाणित करण्यात येते की वरील कर्मचारी अनुक्रमांक ${sr} यांनी कामावर असताना गणवेश वापरला असून नीटनेटका ठेवला आहे.`;
+  }
+  let attRefDate = "";
+
+  function staffAttPrintPagesHTML(rows, info) {
+    const m2 = String(info.m).padStart(2, "0");
+    const period = `०१.${toMrDig(m2)}.${toMrDig(info.y)} ते ${toMrDig(info.n)}.${toMrDig(m2)}.${toMrDig(info.y)}`;
+    const thead = `<thead><tr>
+      <th style="width:3%">अ.<br>क्र.</th>
+      <th style="width:15%">कर्मचाऱ्याचे नाव सर्वश्री</th>
+      <th style="width:9%">भ. नि. नि. क्र</th>
+      <th style="width:9%">पदनाम</th>
+      <th style="width:4.5%">अर्जित<br>रजा</th>
+      <th style="width:5.5%">अर्धसरासरी<br>परावर्तीत<br>रजा दि.</th>
+      <th style="width:8%">किरकोळ रजा किंवा<br>वैकल्पिक रजा दि.</th>
+      <th style="width:4.5%">गैरहजर<br>दि.</th>
+      <th style="width:4.5%">वाहन<br>वापरतात<br>का.</th>
+      <th style="width:5%">गणवेश<br>परिधान<br>करतात का.</th>
+      <th style="width:5%">मुख्यालयी<br>राहतात<br>का.</th>
+      <th style="width:4.5%">निवासी<br>गाळा<br>प्रकार</th>
+      <th style="width:4.5%">रात्रपाळी<br>दिवस</th>
+      <th style="width:7.5%">आठवडा सुट्टी</th>
+      <th style="width:10.5%">शेरा</th>
+    </tr></thead>`;
+
+    const mkRow = (r, i) => `<tr>
+      <td>${toMrDig(i + 1)}</td>
+      <td class="nm">${esc(r.name)}</td>
+      <td>${toMrDig(esc(r.sap)).replace(/\s*\(/, "<br>(")}</td>
+      <td>${esc(r.post)}</td>
+      <td>${toMrDig(esc(r.el || "-"))}</td>
+      <td>${toMrDig(esc(r.hpl || "-"))}</td>
+      <td>${toMrDig(esc(r.cl || "-"))}</td>
+      <td>${toMrDig(esc(r.abs || "-"))}</td>
+      <td>${esc(r.veh || "होय")}</td>
+      <td>${esc(r.uni || "नाही")}</td>
+      <td>${esc(r.hq || "होय")}</td>
+      <td>${esc(r.qtr || "नाही")}</td>
+      <td>${toMrDig(esc(r.nights || "-"))}</td>
+      <td>${toMrDig(esc(r.offs || ""))}</td>
+      <td class="nm">${esc(r.remark || "")}</td>
+    </tr>`;
+
+    const chunks = [];
+    if (!rows.length) chunks.push([]);
+    else {
+      chunks.push(rows.slice(0, 8));
+      for (let i = 8; i < rows.length; i += 10) chunks.push(rows.slice(i, i + 10));
+    }
+
+    return chunks.map((chunk, ci) => {
+      const offset = ci === 0 ? 0 : 8 + (ci - 1) * 10;
+      const isLast = ci === chunks.length - 1;
+      const headerBlock = ci === 0 ? `
+        <div class="ae-top">
+          <div><img src="${MR_LOGO}" alt="महापारेषण"></div>
+          <div class="ae-titles">
+            <div class="t1">अ. उ. दा. (सं. व सु.) विभाग, बारामती</div>
+            <div class="t2">उप-विभाग / उपकेंद्राचे नाव : अ. उ. दा. (सं. व सु.) उप-विभाग – बारामती, &nbsp; २२०/१३२ के. व्ही. उपकेंद्र, वालचंदनगर</div>
+          </div>
+        </div>
+        <div class="ae-ref">
+          <span>संदर्भ: अति. कार्य.अभि./२२० के.व्ही./उपकेंद्र/वालचंदनगर/</span>
+          <span style="min-width:190px">दिनांक: ${esc(attRefDate)}</span>
+        </div>
+        <div class="ae-to">प्रति,<br>मा. कार्यकारी अभियंता<br>अ. उ. दा. (सं. व सु.) विभाग, बारामती</div>
+        <div class="ae-subj">विषय: हजेरी अहवाल माहे ${toMrDig(esc(info.labelMr))} हजेरी कालावधी दिनांक ${period}</div>
+      ` : `<div style="text-align:right;font-size:8.5pt;margin-bottom:4pt"><b>हजेरी अहवाल माहे ${esc(info.labelMr)} (पान ${toMrDig(ci + 1)})</b></div>`;
+
+      const certLine = autoUniformCert(rows);
+      const footerBlock = isLast ? `
+        ${certLine ? `<div class="ae-cert">${esc(certLine)}</div>` : ""}
+        <div class="ae-sign">अतिरीक्त कार्यकारी अभियंता<br>२२०/१३२ के. व्ही. उपकेंद्र, वालचंदनगर</div>
+      ` : "";
+
+      const trs = chunk.length ? chunk.map((r, k) => mkRow(r, offset + k)).join("") : `<tr><td colspan="15">कर्मचारी यादी रिकामी आहे</td></tr>`;
+      return `<div class="pagebox landbox" data-group="att"><section class="page landscape att-exact" style="width:11.69in;height:8.27in">
+        <div class="regwrap" style="padding:.22in .26in">${headerBlock}<table class="ae-tbl">${thead}<tbody>${trs}</tbody></table>${footerBlock}</div>
+      </section></div>`;
+    }).join("");
+  }
+  function osAttPrintHTML(rows, info) {
+    let grandTot = 0;
+    const trs = rows.length ? rows.map((r, i) => {
+      let p = 0, o = 0;
+      const cells = info.days.map(x => {
+        const v = (r.days && r.days[x.d]) || "";
+        if (v === "P") p++;
+        else if (v === "O") o++;
+        return `<td class="${v === "O" ? "off" : ""}">${esc(v)}</td>`;
+      }).join("");
+      const ot = Number(r.ot) || 0;
+      const tot = p + o + ot;
+      grandTot += tot;
+      return `<tr><td>${i + 1}</td><td class="nm">${esc(r.name)}</td><td>${esc(r.post)}</td>${cells}<td><b>${p}</b></td><td>${ot}</td><td><b>${tot}</b></td></tr>`;
+    }).join("") : `<tr><td colspan="${info.n + 6}">No outsource staff added</td></tr>`;
+
+    return `<section class="page landscape" style="width:11.69in;height:8.27in">
+      <div class="regwrap">
+        <div class="reghdr">
+          <b>220/132 KV Walchandnagar Sub-Station</b><br>
+          <b>Outsource Attendance Sheet — Month Of ${esc(info.labelEn)}</b><br>
+          WORKING PLACE: 220/132 KV WALCHANDNAGAR S/S
+        </div>
+        <table class="regtbl shifttbl">
+          <thead><tr><th style="width:24px">Sr.</th><th style="width:140px">Full Name Of Employee</th><th style="width:52px">हुद्दा / Post</th>
+            ${info.days.map(x => `<th>${x.d}</th>`).join("")}<th>P. Day</th><th>O.T.</th><th>Total</th></tr></thead>
+          <tbody>${trs}
+            <tr class="totrow"><td colspan="${info.n + 5}" style="text-align:right"><b>Total Days</b></td><td><b>${grandTot}</b></td></tr>
+          </tbody>
+        </table>
+        <div class="regfoot" style="margin-top:14pt"><div></div><div class="regsig"><b>Additional Executive Engineer</b><br>220/132 kV Sub-Station, Walchandnagar</div></div>
+      </div></section>`;
+  }
+
+  function viewAttendance(state) {
+    const info = daysInYM(selYM);
+    const staffRows = getStaffAtt(state, selYM);
+    const osRows = getOsAtt(state, selYM);
+    // Auto-fetch leaves (EL/HPL/CL(कि)/PH(वै)/EOL), nights (A), and offs (O) from Shift Schedule whenever Shift has entries!
+    (function autoFetchFromShift() {
+      const sm = getShiftMonth(state, selYM);
+      const allSh = [...sm.Technician, ...sm["Vidyut Sahayak"], ...sm["Assistant Engineer"]];
+      if (!allSh.length) return;
+      staffRows.forEach(r => {
+        const m = allSh.find(x => (r.staffId && x.staffId === r.staffId) || (x.name && r.name && x.name.toLowerCase().includes(r.name.toLowerCase().split(" ")[0])));
+        if (!m) return;
+        let nights = 0; const offs = [], el = [], hpl = [], cl = [], ph = [], eol = [];
+        for (let d = 1; d <= info.n; d++) {
+          const sh = (m.shift && m.shift[d]) || "", lv = (m.leave && m.leave[d]) || "";
+          if (sh === "A" && !lv) nights++;
+          if (sh === "O" && !lv) offs.push(d);
+          if (lv === "EL") el.push(d); else if (lv === "HPL") hpl.push(d);
+          else if (lv === "CL") cl.push(d); else if (lv === "PH") ph.push(d); else if (lv === "EOL") eol.push(d);
+        }
+        if (nights) r.nights = String(nights);
+        if (offs.length) r.offs = offs.join(",");
+        if (el.length) r.el = el.join(",");
+        if (hpl.length) r.hpl = hpl.join(",");
+        const clph = []; if (cl.length) clph.push(`${cl.join(",")}(कि)`); if (ph.length) clph.push(`${ph.join(",")}(वै)`);
+        if (clph.length) r.cl = clph.join(", ");
+        if (eol.length) r.abs = eol.join(",");
+      });
+    })();
+    const printBoxes = attTab === "staff" ? staffAttPrintPagesHTML(staffRows, info) : `<div class="pagebox landbox" data-group="att">${osAttPrintHTML(osRows, info)}</div>`;
+
+    let editor = "";
+    if (attTab === "staff") {
+      editor = `<div class="row">
+        <button type="button" id="attSyncShift">🔄 Sync Nights &amp; Offs from Shift Schedule</button>
+        <button type="button" id="attSyncMaster">👥 Refresh from Staff Master</button>
+        <button type="button" id="attAddStaff">+ Add Row</button>
+      </div>
+      <div class="grid">
+        <label>दिनांक (पत्रावर)<input id="attDateInp" value="${esc(attRefDate)}" placeholder="०१.०३.२०२६"></label>
+        <label style="grid-column:span 2">प्रमाणपत्र ओळ (रिकामी ठेवल्यास गणवेश = होय नुसार ऑटोमॅटिक येते)<input id="attCertInp" value="${esc(attCertCustom)}" placeholder="${esc(autoUniformCert(staffRows) || "गणवेश = होय निवडा...")}"></label>
+      </div>
+      <div style="overflow-x:auto"><table class="edtbl">
+        <thead><tr><th>नाव</th><th>भ.नि.नि./SAP</th><th>पद</th><th>EL (अर्जित)</th><th>HPL (अर्धसरा.)</th><th>CL(कि) / PH(वै)</th><th>EOL (गैरहजर)</th><th>Leave</th><th>वाहन</th><th>गणवेश</th><th>मुख्यालयी</th><th>निवासी</th><th>रात्रपाळी</th><th>आठवडा सुट्टी</th><th>शेरा</th><th></th></tr></thead>
+        <tbody>${staffRows.map((r, i) => `<tr>
+          <td><input data-sa="${i}:name" value="${esc(r.name)}" style="min-width:120px;padding:3px"></td>
+          <td><input data-sa="${i}:sap" value="${esc(r.sap)}" style="width:82px;padding:3px"></td>
+          <td><input data-sa="${i}:post" value="${esc(r.post)}" style="width:82px;padding:3px"></td>
+          <td><input data-sa="${i}:el" value="${esc(r.el)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
+          <td><input data-sa="${i}:hpl" value="${esc(r.hpl)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
+          <td><input data-sa="${i}:cl" value="${esc(r.cl)}" placeholder="-" style="width:105px;padding:3px"></td>
+          <td><input data-sa="${i}:abs" value="${esc(r.abs)}" placeholder="-" style="width:54px;padding:3px;text-align:center"></td>
+          <td><button type="button" data-saleave="${i}" style="padding:3px 7px;font-size:.74rem;white-space:nowrap">+ Leave</button></td>
+          <td><input data-sa="${i}:veh" value="${esc(r.veh)}" style="width:40px;padding:3px"></td>
+          <td><select data-sa="${i}:uni" style="padding:3px;font-size:.78rem"><option value="नाही" ${r.uni !== "होय" ? "selected" : ""}>नाही</option><option value="होय" ${r.uni === "होय" ? "selected" : ""}>होय</option></select></td>
+          <td><input data-sa="${i}:hq" value="${esc(r.hq)}" style="width:40px;padding:3px"></td>
+          <td><input data-sa="${i}:qtr" value="${esc(r.qtr)}" style="width:40px;padding:3px"></td>
+          <td><input data-sa="${i}:nights" value="${esc(r.nights)}" style="width:38px;padding:3px;text-align:center"></td>
+          <td><input data-sa="${i}:offs" value="${esc(r.offs)}" style="width:80px;padding:3px"></td>
+          <td><input data-sa="${i}:remark" value="${esc(r.remark)}" style="min-width:95px;padding:3px"></td>
+          <td><button type="button" class="danger" data-sadel="${i}" style="padding:3px 7px">✕</button></td>
+        </tr>`).join("")}</tbody></table></div>`;
+    } else {
+      editor = `<div class="row">
+        <button type="button" id="osSyncShift">🔄 Sync from Shift Schedule</button>
+        <button type="button" id="osMarkAll">✓ Mark All Present (P)</button>
+        <button type="button" id="osSyncMaster">👥 Refresh from Staff Master</button>
+        <button type="button" id="osAddRow">+ Add OS Employee</button>
+      </div>
+      <div style="overflow-x:auto"><table class="edtbl">
+        <thead><tr><th>Employee</th><th>Post</th>${info.days.map(x => `<th>${x.d}</th>`).join("")}<th>OT</th><th></th></tr></thead>
+        <tbody>${osRows.map((r, i) => `<tr>
+          <td><input data-os="${i}:name" value="${esc(r.name)}" style="min-width:130px;padding:4px"></td>
+          <td><input data-os="${i}:post" value="${esc(r.post)}" style="width:66px;padding:4px"></td>
+          ${info.days.map(x => `<td><button type="button" class="cellbtn os-${esc((r.days && r.days[x.d]) || "")}" data-oscell="${i}:${x.d}">${esc((r.days && r.days[x.d]) || "·")}</button></td>`).join("")}
+          <td><input data-os="${i}:ot" value="${esc(r.ot || 0)}" style="width:40px;padding:4px;text-align:center"></td>
+          <td><button type="button" class="danger" data-osdel="${i}" style="padding:3px 7px">✕</button></td>
+        </tr>`).join("")}</tbody></table></div>`;
+    }
+
+    return `<section class="card noprint">
+      <div class="row" style="justify-content:space-between">
+        <div><h2>Attendance Registers</h2><p class="hint">Staff Attendance (मराठी) आणि Outsource Attendance — दोन्ही A4 Landscape प्रिंटसाठी तयार.</p></div>
+        <div class="row"><label style="display:inline-flex;align-items:center;gap:6px">Month <input type="month" id="attYM" value="${esc(selYM)}" style="width:auto"></label>
+          <button type="button" class="primary" id="attPrint">⎙ Print / Save PDF</button></div>
+      </div>
+      <div class="seg" role="group">
+        <button type="button" data-atab="staff" aria-pressed="${attTab === "staff"}">Staff Attendance (${staffRows.length})</button>
+        <button type="button" data-atab="os" aria-pressed="${attTab === "os"}">Outsource Attendance (${osRows.length})</button>
+      </div>
+      ${editor}
+    </section>
+    <section id="printArea"><div class="pages">${printBoxes}</div></section>`;
+  }
+
+  function bindAttendance(ctx) {
+    const info = daysInYM(selYM);
+    const staffRows = getStaffAtt(ctx.state, selYM);
+    const osRows = getOsAtt(ctx.state, selYM);
+    const ymEl = document.querySelector("#attYM");
+    if (ymEl) ymEl.addEventListener("change", () => { selYM = ymEl.value || curYM(); ctx.show("attendance"); });
+    document.querySelectorAll("[data-atab]").forEach(b => b.addEventListener("click", () => { attTab = b.dataset.atab; ctx.show("attendance"); }));
+    const pr = document.querySelector("#attPrint");
+    if (pr) pr.addEventListener("click", () => window.print());
+
+    // Staff Attendance bindings
+    const adI = document.querySelector("#attDateInp"); if (adI) adI.addEventListener("change", () => { attRefDate = adI.value; ctx.show("attendance"); });
+    const acI = document.querySelector("#attCertInp"); if (acI) acI.addEventListener("change", () => { attCertCustom = acI.value; ctx.show("attendance"); });
+    document.querySelectorAll("[data-sa]").forEach(inp => inp.addEventListener("change", () => {
+      const [i, k] = inp.dataset.sa.split(":"); staffRows[Number(i)][k] = inp.value; ctx.save(); ctx.show("attendance");
+    }));
+        document.querySelectorAll("[data-saleave]").forEach(b => b.addEventListener("click", () => {
+      const idx = Number(b.dataset.saleave), r = staffRows[idx], dlg = ctx.dlg;
+      if (!r || !dlg) return;
+      dlg.innerHTML = `<form method="dialog" id="lvForm">
+        <h2 style="margin:0;font-size:1rem;color:var(--accent)">रजा नोंदवा — ${esc(r.name)}</h2>
+        <p class="hint">Excel फॉरमॅटप्रमाणे आपोआप (कि) / (वै) आणि मराठी अंक तयार होतील. एकापेक्षा जास्त तारखा कॉमा (,) देऊन टाका.</p>
+        <div class="grid">
+          <label>EL — अर्जित रजा तारखा<input id="lvEL" value="${esc(r.el === "-" ? "" : r.el)}" placeholder="उदा. 2,3,5"></label>
+          <label>HPL — अर्धसरासरी / परावर्तीत रजा दि.<input id="lvHPL" value="${esc(r.hpl === "-" ? "" : r.hpl)}" placeholder="उदा. 2"></label>
+          <label>CL — किरकोळ रजा तारखा (कि)<input id="lvCL" value="" placeholder="उदा. 3,5,20,21"></label>
+          <label>PH — वैकल्पिक रजा तारखा (वै)<input id="lvPH" value="" placeholder="उदा. 6,22"></label>
+          <label style="grid-column:1/-1">सध्याची CL/PH नोंद (थेट बदलण्यासाठी)<input id="lvCLRaw" value="${esc(r.cl === "-" ? "" : r.cl)}" placeholder="उदा. 3,5,20,21(कि), 6,22(वै)"></label>
+          <label>EOL / गैरहजर दि.<input id="lvEOL" value="${esc(r.abs === "-" ? "" : r.abs)}" placeholder="उदा. 1"></label>
+        </div>
+        <div class="row end">
+          <button type="button" id="lvClear" class="danger">Clear All</button>
+          <button type="button" id="lvCancel">Cancel</button>
+          <button type="submit" class="primary">Save Leave</button>
+        </div>
+      </form>`;
+      const syncCLPH = () => {
+        const cl = dlg.querySelector("#lvCL").value.trim();
+        const ph = dlg.querySelector("#lvPH").value.trim();
+        const parts = [];
+        if (cl) parts.push(`${cl}(कि)`);
+        if (ph) parts.push(`${ph}(वै)`);
+        if (parts.length) dlg.querySelector("#lvCLRaw").value = parts.join(", ");
+      };
+      dlg.querySelector("#lvCL").addEventListener("input", syncCLPH);
+      dlg.querySelector("#lvPH").addEventListener("input", syncCLPH);
+      dlg.querySelector("#lvCancel").addEventListener("click", () => dlg.close());
+      dlg.querySelector("#lvClear").addEventListener("click", () => {
+        ["#lvEL","#lvHPL","#lvCL","#lvPH","#lvCLRaw","#lvEOL"].forEach(s => { dlg.querySelector(s).value = ""; });
+      });
+      dlg.querySelector("#lvForm").addEventListener("submit", e => {
+        e.preventDefault();
+        r.el = dlg.querySelector("#lvEL").value.trim() || "-";
+        r.hpl = dlg.querySelector("#lvHPL").value.trim() || "-";
+        r.cl = dlg.querySelector("#lvCLRaw").value.trim() || "-";
+        r.abs = dlg.querySelector("#lvEOL").value.trim() || "-";
+        ctx.save(); dlg.close(); ctx.show("attendance");
+      });
+      dlg.showModal();
+    }));
+    document.querySelectorAll("[data-sadel]").forEach(b => b.addEventListener("click", () => { staffRows.splice(Number(b.dataset.sadel), 1); ctx.save(); ctx.show("attendance"); }));
+    const addSa = document.querySelector("#attAddStaff");
+    if (addSa) addSa.addEventListener("click", () => {
+      staffRows.push({ name: "नवीन कर्मचारी", sap: "", post: "", el: "-", hpl: "-", cl: "-", abs: "-", veh: "होय", uni: "नाही", hq: "होय", qtr: "नाही", nights: "-", offs: "", remark: "" });
+      ctx.save(); ctx.show("attendance");
+    });
+    const syncMaster = document.querySelector("#attSyncMaster");
+    if (syncMaster) syncMaster.addEventListener("click", () => {
+      const existingIds = new Set(staffRows.map(r => r.staffId).filter(Boolean));
+      ensureStore(ctx.state).staff.filter(s => s.status !== "Relieved" && s.category !== "Outsource" && !existingIds.has(s.id)).forEach(s => {
+        staffRows.push({ staffId: s.id, name: s.nameMarathi || s.name, sap: s.sapId || "", post: s.designationMarathi || s.designation || "", el: "-", hpl: "-", cl: "-", abs: "-", veh: "होय", uni: "नाही", hq: "होय", qtr: "नाही", nights: "-", offs: "", remark: "" });
+      });
+      ctx.save(); ctx.toast("Staff Master मधून अपडेट झाले!"); ctx.show("attendance");
+    });
+    const applyShiftToStaff = (rows, sm) => {
+      const allSh = [...sm.Technician, ...sm["Vidyut Sahayak"], ...sm["Assistant Engineer"]];
+      let matched = 0;
+      rows.forEach(r => {
+        const m = allSh.find(x => (r.staffId && x.staffId === r.staffId) || (x.name && r.name && x.name.toLowerCase().includes(r.name.toLowerCase().split(" ")[0])));
+        if (!m) return;
+        let nights = 0;
+        const offs = [], el = [], hpl = [], cl = [], ph = [], eol = [];
+        for (let d = 1; d <= info.n; d++) {
+          const sh = (m.shift && m.shift[d]) || "";
+          const lv = (m.leave && m.leave[d]) || "";
+          if (sh === "A" && !lv) nights++;
+          if (sh === "O" && !lv) offs.push(d);
+          if (lv === "EL") el.push(d);
+          else if (lv === "HPL") hpl.push(d);
+          else if (lv === "CL") cl.push(d);
+          else if (lv === "PH") ph.push(d);
+          else if (lv === "EOL") eol.push(d);
+        }
+        r.nights = nights ? String(nights) : "-";
+        r.offs = offs.join(",");
+        if (el.length) r.el = el.join(",");
+        if (hpl.length) r.hpl = hpl.join(",");
+        const clph = [];
+        if (cl.length) clph.push(`${cl.join(",")}(कि)`);
+        if (ph.length) clph.push(`${ph.join(",")}(वै)`);
+        if (clph.length) r.cl = clph.join(", ");
+        if (eol.length) r.abs = eol.join(",");
+        matched++;
+      });
+      return matched;
+    };
+    const syncShift = document.querySelector("#attSyncShift");
+    if (syncShift) syncShift.addEventListener("click", () => {
+      const matched = applyShiftToStaff(staffRows, getShiftMonth(ctx.state, selYM));
+      ctx.save(); ctx.toast(`Shift Schedule मधून ${matched} कर्मचाऱ्यांच्या रजा (कि/वै/EL/HPL/EOL), रात्रपाळी व सुट्ट्या भरल्या!`); ctx.show("attendance");
+    });
+
+    // OS Attendance bindings
+    document.querySelectorAll("[data-os]").forEach(inp => inp.addEventListener("change", () => {
+      const [i, k] = inp.dataset.os.split(":"); osRows[Number(i)][k] = k === "ot" ? Number(inp.value) || 0 : inp.value; ctx.save(); ctx.show("attendance");
+    }));
+    document.querySelectorAll("[data-oscell]").forEach(b => b.addEventListener("click", () => {
+      const [i, d] = b.dataset.oscell.split(":").map(Number);
+      osRows[i].days = osRows[i].days || {};
+      const cur = osRows[i].days[d] || "";
+      osRows[i].days[d] = OS_CYCLE[(OS_CYCLE.indexOf(cur) + 1) % OS_CYCLE.length];
+      ctx.save(); ctx.show("attendance");
+    }));
+    document.querySelectorAll("[data-osdel]").forEach(b => b.addEventListener("click", () => { osRows.splice(Number(b.dataset.osdel), 1); ctx.save(); ctx.show("attendance"); }));
+    const osAdd = document.querySelector("#osAddRow");
+    if (osAdd) osAdd.addEventListener("click", () => {
+      const days = {}; for (let d = 1; d <= info.n; d++) days[d] = "P";
+      osRows.push({ name: "New Outsource Staff", post: "Operator", days, ot: 0 }); ctx.save(); ctx.show("attendance");
+    });
+    const osSyncSh = document.querySelector("#osSyncShift");
+    if (osSyncSh) osSyncSh.addEventListener("click", () => {
+      const sm = getShiftMonth(ctx.state, selYM);
+      const allSh = [...sm.Technician, ...sm["Vidyut Sahayak"], ...sm["Assistant Engineer"]];
+      let matched = 0;
+      osRows.forEach(r => {
+        const m = allSh.find(x => (r.staffId && x.staffId === r.staffId) || (x.name && r.name && x.name.toLowerCase().includes(r.name.toLowerCase().split(" ")[0])));
+        if (!m) return;
+        r.days = r.days || {};
+        for (let d = 1; d <= info.n; d++) {
+          const lv = (m.leave && m.leave[d]) || "";
+          const sh = (m.shift && m.shift[d]) || "";
+          if (lv === "EOL") r.days[d] = "A";
+          else if (lv) r.days[d] = "L";
+          else if (sh === "O") r.days[d] = "O";
+          else if (sh) r.days[d] = "P";
+        }
+        matched++;
+      });
+      ctx.save(); ctx.toast(`Shift Schedule मधून ${matched} Outsource कर्मचाऱ्यांची हजेरी भरली!`); ctx.show("attendance");
+    });
+    const osAll = document.querySelector("#osMarkAll");
+    if (osAll) osAll.addEventListener("click", () => {
+      osRows.forEach(r => { r.days = r.days || {}; for (let d = 1; d <= info.n; d++) r.days[d] = "P"; });
+      ctx.save(); ctx.toast("सर्व दिवस Present (P) केले!"); ctx.show("attendance");
+    });
+    const osSync = document.querySelector("#osSyncMaster");
+    if (osSync) osSync.addEventListener("click", () => {
+      const ids = new Set(osRows.map(r => r.staffId).filter(Boolean));
+      ensureStore(ctx.state).staff.filter(s => s.status !== "Relieved" && s.category === "Outsource" && !ids.has(s.id)).forEach(s => {
+        const days = {}; for (let d = 1; d <= info.n; d++) days[d] = "P";
+        osRows.push({ staffId: s.id, name: s.name, post: s.designation || "Operator", days, ot: 0 });
+      });
+      ctx.save(); ctx.toast("Outsource Staff अपडेट झाले!"); ctx.show("attendance");
+    });
+    ctx.fitPages();
+  }
+
+  root.ShiftAttendance = { viewShift, bindShift, viewAttendance, bindAttendance, fillEmployeeShift, daysInYM };
+})(typeof window !== "undefined" ? window : globalThis);

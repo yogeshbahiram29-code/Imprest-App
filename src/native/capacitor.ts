@@ -1,0 +1,196 @@
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Network } from '@capacitor/network';
+import { Preferences } from '@capacitor/preferences';
+import { Share } from '@capacitor/share';
+import type { ImprestNativeBridge } from '../types/global';
+
+function utf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Initializes all Capacitor 6 native plugins with safe web fallbacks:
+ * - @capacitor/app: Android hardware back button & resume sync trigger
+ * - @capacitor/network: real-time connectivity tracking feeding offline guards
+ * - @capacitor/preferences: non-sensitive key/value native storage
+ * - @capacitor/filesystem + @capacitor/share: native JSON/document save & share
+ */
+export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
+  const isNative = Capacitor.isNativePlatform();
+  let connected = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  const networkListeners = new Set<(c: boolean) => void>();
+
+  const notifyNetwork = (next: boolean) => {
+    const changed = next !== connected;
+    connected = next;
+    networkListeners.forEach((cb) => cb(connected));
+    if (changed && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(connected ? 'online' : 'offline'));
+    }
+  };
+
+  try {
+    const status = await Network.getStatus();
+    connected = status.connected;
+    await Network.addListener('networkStatusChange', (st) => {
+      notifyNetwork(st.connected);
+    });
+  } catch {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => notifyNetwork(true));
+      window.addEventListener('offline', () => notifyNetwork(false));
+    }
+  }
+
+  if (isNative) {
+    App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && connected) {
+        window.dispatchEvent(new Event('online'));
+      }
+    }).catch(() => {});
+
+    App.addListener('backButton', ({ canGoBack }) => {
+      const openDialog = document.querySelector('dialog[open]') as HTMLDialogElement | null;
+      if (openDialog) {
+        openDialog.close();
+        return;
+      }
+      const activeNav = document.querySelector(
+        'nav.tabs button[aria-current="page"], aside.sidebar button[aria-current="page"]'
+      ) as HTMLElement | null;
+      const currentTab = activeNav?.dataset?.tab;
+      if (window.ImprestApp && currentTab && currentTab !== 'home') {
+        window.ImprestApp.show('home');
+        return;
+      }
+      if (canGoBack) {
+        window.history.back();
+      } else {
+        App.exitApp().catch(() => {});
+      }
+    }).catch(() => {});
+  }
+
+  const bridge: ImprestNativeBridge = {
+    isNative: () => isNative,
+    isOnline: () => connected,
+
+    async getPref(key: string): Promise<string | null> {
+      try {
+        const { value } = await Preferences.get({ key });
+        return value;
+      } catch {
+        try {
+          return localStorage.getItem(key);
+        } catch {
+          return null;
+        }
+      }
+    },
+
+    async setPref(key: string, value: string): Promise<void> {
+      try {
+        await Preferences.set({ key, value });
+      } catch {
+        try {
+          localStorage.setItem(key, value);
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    },
+
+    async removePref(key: string): Promise<void> {
+      try {
+        await Preferences.remove({ key });
+      } catch {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // ignore
+        }
+      }
+    },
+
+    async shareTextFile(fileName: string, content: string, mimeType = 'application/json'): Promise<boolean> {
+      if (!isNative) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        return true;
+      }
+      try {
+        const res = await Filesystem.writeFile({
+          path: fileName,
+          data: content,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+        });
+        await Share.share({
+          title: fileName,
+          url: res.uri,
+          dialogTitle: `Share ${fileName}`,
+        });
+        return true;
+      } catch {
+        const res = await Filesystem.writeFile({
+          path: fileName,
+          data: utf8ToBase64(content),
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: fileName,
+          url: res.uri,
+          dialogTitle: `Share ${fileName}`,
+        });
+        return true;
+      }
+    },
+
+    async shareDataUrlFile(fileName: string, base64Data: string, mimeType = 'application/pdf'): Promise<boolean> {
+      const clean = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+      if (!isNative) {
+        const bytes = Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
+        const blob = new Blob([bytes], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        return true;
+      }
+      const res = await Filesystem.writeFile({
+        path: fileName,
+        data: clean,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title: fileName,
+        url: res.uri,
+        dialogTitle: `Share ${fileName}`,
+      });
+      return true;
+    },
+
+    onNetworkChange(cb: (c: boolean) => void): () => void {
+      networkListeners.add(cb);
+      return () => networkListeners.delete(cb);
+    },
+  };
+
+  window.ImprestNative = bridge;
+  return bridge;
+}
