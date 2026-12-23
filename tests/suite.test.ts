@@ -224,4 +224,24 @@ describe('MSETCL Office Suite — Native Capacitor Google Sign-In bridge', () =>
     await cloud.signOut();
     expect(calls.slice(-2)).toEqual(['nativeSignOut', 'webSignOut']);
   });
+
+  it('registers Android NativePrint PrintManager plugin and overrides window.print natively', () => {
+    const pluginPath = path.resolve(
+      process.cwd(),
+      'android/app/src/main/java/in/mahatransco/walchandnagar/officesuite/PrintPlugin.java'
+    );
+    const mainActivityPath = path.resolve(
+      process.cwd(),
+      'android/app/src/main/java/in/mahatransco/walchandnagar/officesuite/MainActivity.java'
+    );
+    const capTs = fs.readFileSync(path.resolve(process.cwd(), 'src/native/capacitor.ts'), 'utf8');
+    const appJs = fs.readFileSync(path.join(MODULES_DIR, 'app.js'), 'utf8');
+
+    expect(fs.readFileSync(pluginPath, 'utf8')).toContain('@CapacitorPlugin(name = "NativePrint")');
+    expect(fs.readFileSync(pluginPath, 'utf8')).toContain('PrintManager');
+    expect(fs.readFileSync(mainActivityPath, 'utf8')).toContain('registerPlugin(PrintPlugin.class)');
+    expect(capTs).toContain("registerPlugin<NativePrintPlugin>('NativePrint')");
+    expect(capTs).toContain('window.print = () =>');
+    expect(appJs).not.toContain('URL.revokeObjectURL(a.href)');
+  });
 });

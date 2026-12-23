@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Network } from '@capacitor/network';
 import { Preferences } from '@capacitor/preferences';
@@ -7,6 +7,16 @@ import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import type { ImprestNativeBridge, NativeGoogleCredential } from '../types/global';
+
+interface NativePrintPlugin {
+  print(options: {
+    jobName?: string;
+    paperSize?: 'A4' | 'Letter';
+    landscape?: boolean;
+  }): Promise<{ started: boolean }>;
+}
+
+const NativePrint = registerPlugin<NativePrintPlugin>('NativePrint');
 
 function utf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -240,9 +250,52 @@ export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
         // Ignore on unsupported devices
       }
     },
+
+    async print(jobName?: string, paperSize?: 'A4' | 'Letter', landscape?: boolean): Promise<void> {
+      if (!isNative) {
+        window.print();
+        return;
+      }
+      const heading = (document.querySelector('header.top h1')?.textContent || 'MSETCL_Office_Suite')
+        .trim()
+        .replace(/[^a-zA-Z0-9._\-]+/g, '_');
+      const d = new Date();
+      const stamp = `${String(d.getDate()).padStart(2, '0')}_${String(d.getMonth() + 1).padStart(2, '0')}_${d.getFullYear()}`;
+      const resolvedJob = jobName || `${heading}_${stamp}`;
+
+      const paperStyle = document.querySelector('#paperCSS');
+      const resolvedPaper: 'A4' | 'Letter' =
+        paperSize || (paperStyle && !paperStyle.textContent?.trim() ? 'Letter' : 'A4');
+
+      let resolvedLand = landscape;
+      if (resolvedLand === undefined) {
+        const boxes = Array.from(document.querySelectorAll('#printArea .pagebox:not(.skip)'));
+        resolvedLand = boxes.length > 0 && boxes.every((b) => b.classList.contains('landbox'));
+      }
+
+      try {
+        await NativePrint.print({
+          jobName: resolvedJob,
+          paperSize: resolvedPaper,
+          landscape: resolvedLand,
+        });
+      } catch (err) {
+        window.dispatchEvent(new Event('afterprint'));
+        throw err;
+      }
+    },
   };
 
   window.ImprestNative = bridge;
+  if (isNative) {
+    // Android WebView's default window.print() is a silent no-op; route all module print buttons
+    // to Android's native PrintManager ("Print / Save as PDF" dialog).
+    window.print = () => {
+      bridge.print().catch((err) => {
+        console.error('Native print failed:', err);
+      });
+    };
+  }
   try {
     const saved = localStorage.getItem('imprest_theme');
     const prefersDark =

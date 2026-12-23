@@ -1038,12 +1038,15 @@
     $("#backup").addEventListener("click", () => {
       const bkName = `imprest-backup-${todayText()}.json`, bkJson = JSON.stringify(state, null, 1);
       if (window.ImprestNative && window.ImprestNative.isNative()) {
-        window.ImprestNative.shareTextFile(bkName, bkJson, "application/json").catch(() => toast("Could not share backup file."));
+        window.ImprestNative.shareTextFile(bkName, bkJson, "application/json")
+          .then(() => toast("Backup ready to save / share."))
+          .catch(() => toast("Could not share backup file."));
       } else {
         const blob = new Blob([bkJson], { type: "application/json" });
-        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = bkName; a.click();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = bkName; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
       }
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
     // Add entries from a file without touching the current ones: {history:[batches]} go to
     // History (e.g. a closed TI that was lost), {bill:[rows]} are added to the current bills.

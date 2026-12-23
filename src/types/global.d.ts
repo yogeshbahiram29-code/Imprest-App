@@ -24,6 +24,7 @@ export interface ImprestNativeBridge {
   signInWithGoogle(): Promise<NativeGoogleCredential | null>;
   signOut(): Promise<void>;
   setTheme(theme: 'light' | 'dark'): Promise<void>;
+  print(jobName?: string, paperSize?: 'A4' | 'Letter', landscape?: boolean): Promise<void>;
 }
 
 export interface BillRow {
