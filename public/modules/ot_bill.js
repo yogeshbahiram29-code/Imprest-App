@@ -343,10 +343,20 @@
       if (String(cur.empName || "").trim()) saveCurrentOT(ctx);
       otView = "covering"; covMode = "full";
       ctx.show("ot");
-      setTimeout(() => window.print(), 250);
+      setTimeout(() => {
+        if (window.ImprestPrint) window.ImprestPrint.printCurrent(`OT_Full_Set_${otYM}`);
+        else window.print();
+      }, 250);
     });
     const printOne = document.querySelector("#otPrintOne");
-    if (printOne) printOne.addEventListener("click", () => window.print());
+    if (printOne) printOne.addEventListener("click", () => {
+      if (window.ImprestPrint) {
+        const job = otView === "covering" ? `OT_Covering_${otYM}` : `OT_Bill_${cur.ym || otYM}`;
+        window.ImprestPrint.printCurrent(job);
+      } else {
+        window.print();
+      }
+    });
     document.querySelectorAll("[data-otopen]").forEach(b => b.addEventListener("click", () => {
       const rec = ensureStore(ctx.state).otBills.find(x => x.id === b.dataset.otopen);
       if (rec && rec.data) { cur = structuredClone(rec.data); cur.editId = rec.id; otView = "form"; ctx.show("ot"); }

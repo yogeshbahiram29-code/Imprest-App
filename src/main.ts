@@ -1,6 +1,13 @@
 import { prepareFirebaseGlobals } from './config/firebase';
 import { installXlsxBridge } from './lib/xlsx-bridge';
 import { initCapacitorBridge } from './native/capacitor';
+import {
+  buildStandalonePrintHtml,
+  collectCurrentPrintDocument,
+  detectOrientationFromHtml,
+  type PrintOrientation,
+  type PrintPaperSize,
+} from './print/buildPrintHtml';
 
 const MODULE_ORDER = [
   'modules/cloud.js',
@@ -31,7 +38,25 @@ function loadScript(src: string): Promise<void> {
 async function bootstrap(): Promise<void> {
   prepareFirebaseGlobals();
   installXlsxBridge();
-  await initCapacitorBridge();
+  const bridge = await initCapacitorBridge();
+
+  window.ImprestPrint = {
+    buildStandalonePrintHtml,
+    collectCurrentPrintDocument,
+    detectOrientationFromHtml,
+    async printCurrent(
+      jobName?: string,
+      orientation?: PrintOrientation,
+      paperSize?: PrintPaperSize
+    ): Promise<void> {
+      if (!bridge.isNative()) {
+        await bridge.print(jobName, paperSize, orientation ? orientation === 'landscape' : undefined);
+        return;
+      }
+      const doc = collectCurrentPrintDocument(jobName, orientation, paperSize);
+      await bridge.printHtml(doc.html, doc.jobName, doc.orientation, doc.paperSize);
+    },
+  };
 
   for (const src of MODULE_ORDER) {
     await loadScript(src);

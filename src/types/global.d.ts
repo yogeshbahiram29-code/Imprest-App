@@ -24,7 +24,24 @@ export interface ImprestNativeBridge {
   signInWithGoogle(): Promise<NativeGoogleCredential | null>;
   signOut(): Promise<void>;
   setTheme(theme: 'light' | 'dark'): Promise<void>;
+  printHtml(
+    html: string,
+    jobName?: string,
+    orientation?: 'portrait' | 'landscape',
+    paperSize?: 'A4' | 'Letter'
+  ): Promise<void>;
   print(jobName?: string, paperSize?: 'A4' | 'Letter', landscape?: boolean): Promise<void>;
+}
+
+export interface ImprestPrintAPI {
+  buildStandalonePrintHtml: typeof import('../print/buildPrintHtml').buildStandalonePrintHtml;
+  collectCurrentPrintDocument: typeof import('../print/buildPrintHtml').collectCurrentPrintDocument;
+  detectOrientationFromHtml: typeof import('../print/buildPrintHtml').detectOrientationFromHtml;
+  printCurrent: (
+    jobName?: string,
+    orientation?: 'portrait' | 'landscape',
+    paperSize?: 'A4' | 'Letter'
+  ) => Promise<void>;
 }
 
 export interface BillRow {
@@ -72,6 +89,7 @@ declare global {
     IMPREST_FIREBASE?: FirebaseWebConfig | null;
     XLSX?: unknown;
     ImprestNative?: ImprestNativeBridge;
+    ImprestPrint?: ImprestPrintAPI;
     ImprestCloud?: Record<string, unknown>;
     ImprestEngine?: Record<string, unknown>;
     ImprestRender?: Record<string, unknown>;

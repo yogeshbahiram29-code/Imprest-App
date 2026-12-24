@@ -719,7 +719,10 @@
       ctx.save(); ctx.toast("Letter saved!"); ctx.show("letters");
     });
     const printBtn = document.querySelector("#letterPrint");
-    if (printBtn) printBtn.addEventListener("click", () => window.print());
+    if (printBtn) printBtn.addEventListener("click", () => {
+      if (window.ImprestPrint) window.ImprestPrint.printCurrent(`Letter_${draft.type || "Official"}`, "portrait");
+      else window.print();
+    });
     document.querySelectorAll("[data-lopen]").forEach(b => b.addEventListener("click", () => {
       const rec = ensureOffice(ctx.state).letters[Number(b.dataset.lopen)];
       if (rec && rec.data) { draft = structuredClone(rec.data); ctx.show("letters"); }

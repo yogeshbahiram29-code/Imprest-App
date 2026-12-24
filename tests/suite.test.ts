@@ -225,10 +225,10 @@ describe('MSETCL Office Suite — Native Capacitor Google Sign-In bridge', () =>
     expect(calls.slice(-2)).toEqual(['nativeSignOut', 'webSignOut']);
   });
 
-  it('registers Android NativePrint PrintManager plugin and overrides window.print natively', () => {
+  it('registers Android ImprestPrint PrintManager plugin and overrides window.print natively', () => {
     const pluginPath = path.resolve(
       process.cwd(),
-      'android/app/src/main/java/in/mahatransco/walchandnagar/officesuite/PrintPlugin.java'
+      'android/app/src/main/java/in/mahatransco/walchandnagar/officesuite/ImprestPrintPlugin.java'
     );
     const mainActivityPath = path.resolve(
       process.cwd(),
@@ -237,16 +237,16 @@ describe('MSETCL Office Suite — Native Capacitor Google Sign-In bridge', () =>
     const capTs = fs.readFileSync(path.resolve(process.cwd(), 'src/native/capacitor.ts'), 'utf8');
     const appJs = fs.readFileSync(path.join(MODULES_DIR, 'app.js'), 'utf8');
 
-    expect(fs.readFileSync(pluginPath, 'utf8')).toContain('@CapacitorPlugin(name = "NativePrint")');
+    expect(fs.readFileSync(pluginPath, 'utf8')).toContain('@CapacitorPlugin(name = "ImprestPrint")');
     expect(fs.readFileSync(pluginPath, 'utf8')).toContain('PrintManager');
-    expect(fs.readFileSync(mainActivityPath, 'utf8')).toContain('registerPlugin(PrintPlugin.class)');
-    expect(capTs).toContain("registerPlugin<NativePrintPlugin>('NativePrint')");
+    expect(fs.readFileSync(mainActivityPath, 'utf8')).toContain('registerPlugin(ImprestPrintPlugin.class)');
+    expect(capTs).toContain("registerPlugin<ImprestPrintPlugin>('ImprestPrint')");
     expect(capTs).toContain('window.print = () =>');
     expect(appJs).not.toContain('URL.revokeObjectURL(a.href)');
 
     const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
     expect(indexHtml).toContain('main > :not(#printArea):not(.letter-studio)');
     expect(indexHtml).toContain('.letter-studio { display: block !important;');
-    expect(indexHtml).toContain('.pagebox:last-child { break-after: auto !important; }');
+    expect(indexHtml).toContain('.pagebox:last-child { break-after: auto !important;');
   });
 });

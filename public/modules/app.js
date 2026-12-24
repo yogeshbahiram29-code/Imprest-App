@@ -778,7 +778,9 @@
     const printSet = key => {
       document.querySelectorAll(".pagebox").forEach(b => b.classList.toggle("skip", b.dataset.set !== key));
       const done = () => { window.removeEventListener("afterprint", done); applySkips(); };
-      window.addEventListener("afterprint", done); window.print();
+      window.addEventListener("afterprint", done);
+      if (window.ImprestPrint) window.ImprestPrint.printCurrent(`Imprest_${key}`);
+      else window.print();
     };
     document.querySelectorAll("[data-pset]").forEach(btn => btn.addEventListener("click", () => {
       const key = btn.dataset.pset, g = lastOut.form2.groups.find(x => x.key === key);
@@ -820,9 +822,17 @@
           g.rows.forEach(i => { const r = state.bill[i]; if (r.T != null) r.PG = to.get(r.T); });
           changed = true;
         }
-        if (changed) { save(); show("print"); setTimeout(() => window.print(), 600); return; }
+        if (changed) {
+          save(); show("print");
+          setTimeout(() => {
+            if (window.ImprestPrint) window.ImprestPrint.printCurrent("Imprest_Bills");
+            else window.print();
+          }, 600);
+          return;
+        }
       }
-      window.print();
+      if (window.ImprestPrint) window.ImprestPrint.printCurrent("Imprest_Bills");
+      else window.print();
     });
     if ($("#unlockPages")) $("#unlockPages").addEventListener("click", () => {
       if (!confirm("Printed page numbers kadhayche? Sagle pages parat kramane (aadhi PI, mag TI) lagtil.")) return;

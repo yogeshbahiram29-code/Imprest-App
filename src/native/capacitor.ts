@@ -6,17 +6,23 @@ import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import {
+  collectCurrentPrintDocument,
+  type PrintOrientation,
+  type PrintPaperSize,
+} from '../print/buildPrintHtml';
 import type { ImprestNativeBridge, NativeGoogleCredential } from '../types/global';
 
-interface NativePrintPlugin {
-  print(options: {
+interface ImprestPrintPlugin {
+  printHtml(options: {
+    html: string;
     jobName?: string;
-    paperSize?: 'A4' | 'Letter';
-    landscape?: boolean;
+    orientation?: PrintOrientation;
+    paperSize?: PrintPaperSize;
   }): Promise<{ started: boolean }>;
 }
 
-const NativePrint = registerPlugin<NativePrintPlugin>('NativePrint');
+const ImprestPrintNative = registerPlugin<ImprestPrintPlugin>('ImprestPrint');
 
 function utf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -251,45 +257,52 @@ export async function initCapacitorBridge(): Promise<ImprestNativeBridge> {
       }
     },
 
-    async print(jobName?: string, paperSize?: 'A4' | 'Letter', landscape?: boolean): Promise<void> {
+    async printHtml(
+      html: string,
+      jobName?: string,
+      orientation?: PrintOrientation,
+      paperSize?: PrintPaperSize
+    ): Promise<void> {
       if (!isNative) {
-        window.print();
+        originalWebPrint();
         return;
       }
-      const heading = (document.querySelector('header.top h1')?.textContent || 'MSETCL_Office_Suite')
-        .trim()
-        .replace(/[^a-zA-Z0-9._\-]+/g, '_');
-      const d = new Date();
-      const stamp = `${String(d.getDate()).padStart(2, '0')}_${String(d.getMonth() + 1).padStart(2, '0')}_${d.getFullYear()}`;
-      const resolvedJob = jobName || `${heading}_${stamp}`;
-
-      const paperStyle = document.querySelector('#paperCSS');
-      const resolvedPaper: 'A4' | 'Letter' =
-        paperSize || (paperStyle && !paperStyle.textContent?.trim() ? 'Letter' : 'A4');
-
-      let resolvedLand = landscape;
-      if (resolvedLand === undefined) {
-        const boxes = Array.from(document.querySelectorAll('#printArea .pagebox:not(.skip)'));
-        resolvedLand = boxes.length > 0 && boxes.every((b) => b.classList.contains('landbox'));
-      }
-
       try {
-        await NativePrint.print({
-          jobName: resolvedJob,
-          paperSize: resolvedPaper,
-          landscape: resolvedLand,
+        await ImprestPrintNative.printHtml({
+          html,
+          jobName: jobName || 'MSETCL_Office_Suite',
+          orientation: orientation || 'portrait',
+          paperSize: paperSize || 'A4',
         });
       } catch (err) {
         window.dispatchEvent(new Event('afterprint'));
         throw err;
       }
     },
+
+    async print(jobName?: string, paperSize?: 'A4' | 'Letter', landscape?: boolean): Promise<void> {
+      if (!isNative) {
+        originalWebPrint();
+        return;
+      }
+      const doc = collectCurrentPrintDocument(
+        jobName,
+        landscape === undefined ? undefined : landscape ? 'landscape' : 'portrait',
+        paperSize
+      );
+      await bridge.printHtml(doc.html, doc.jobName, doc.orientation, doc.paperSize);
+    },
   };
+
+  const originalWebPrint = typeof window !== 'undefined' && typeof window.print === 'function'
+    ? window.print.bind(window)
+    : () => {};
 
   window.ImprestNative = bridge;
   if (isNative) {
-    // Android WebView's default window.print() is a silent no-op; route all module print buttons
-    // to Android's native PrintManager ("Print / Save as PDF" dialog).
+    // Android WebView's default window.print() is a silent no-op (and printing the live
+    // WebView picks up mobile viewport & dark-mode CSS). Route calls through an isolated
+    // offscreen A4/Letter WebView -> Android PrintManager.
     window.print = () => {
       bridge.print().catch((err) => {
         console.error('Native print failed:', err);

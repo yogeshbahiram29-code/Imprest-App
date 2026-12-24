@@ -468,7 +468,14 @@
     document.querySelectorAll("[data-tav]").forEach(b => b.addEventListener("click", () => { taView = b.dataset.tav; ctx.show("ta"); }));
     document.querySelectorAll("[data-covm]").forEach(b => b.addEventListener("click", () => { covMode = b.dataset.covm; ctx.show("ta"); }));
     const pr = document.querySelector("#taPrint");
-    if (pr) pr.addEventListener("click", () => window.print());
+    if (pr) pr.addEventListener("click", () => {
+      if (window.ImprestPrint) {
+        const job = taView === "covering" ? `TA_Covering_${covMonth}` : `TA_Bill_${ta.month || covMonth}`;
+        window.ImprestPrint.printCurrent(job);
+      } else {
+        window.print();
+      }
+    });
 
     const cm = document.querySelector("#taCovMon");
     if (cm) cm.addEventListener("change", () => { covMonth = cm.value; ctx.show("ta"); });
@@ -534,7 +541,10 @@
       }
       taView = "covering"; covMode = "full";
       ctx.show("ta");
-      setTimeout(() => window.print(), 250);
+      setTimeout(() => {
+        if (window.ImprestPrint) window.ImprestPrint.printCurrent(`TA_Full_Set_${covMonth}`);
+        else window.print();
+      }, 250);
     });
     const newBtn = document.querySelector("#taNew");
     if (newBtn) newBtn.addEventListener("click", () => {

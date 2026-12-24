@@ -246,7 +246,10 @@
     }));
     document.querySelectorAll("[data-shdel]").forEach(b => b.addEventListener("click", () => { rows.splice(Number(b.dataset.shdel), 1); ctx.save(); ctx.show("shift"); }));
     const pr = document.querySelector("#shPrint");
-    if (pr) pr.addEventListener("click", () => window.print());
+    if (pr) pr.addEventListener("click", () => {
+      if (window.ImprestPrint) window.ImprestPrint.printCurrent(`Shift_Schedule_${selYM}`, "landscape");
+      else window.print();
+    });
     ctx.fitPages();
   }
 
@@ -515,7 +518,14 @@
     if (ymEl) ymEl.addEventListener("change", () => { selYM = ymEl.value || curYM(); ctx.show("attendance"); });
     document.querySelectorAll("[data-atab]").forEach(b => b.addEventListener("click", () => { attTab = b.dataset.atab; ctx.show("attendance"); }));
     const pr = document.querySelector("#attPrint");
-    if (pr) pr.addEventListener("click", () => window.print());
+    if (pr) pr.addEventListener("click", () => {
+      if (window.ImprestPrint) {
+        const job = `${attTab === "staff" ? "Staff_Attendance" : "Outsource_Attendance"}_${selYM}`;
+        window.ImprestPrint.printCurrent(job, "landscape");
+      } else {
+        window.print();
+      }
+    });
 
     // Staff Attendance bindings
     const adI = document.querySelector("#attDateInp"); if (adI) adI.addEventListener("change", () => { attRefDate = adI.value; ctx.show("attendance"); });
