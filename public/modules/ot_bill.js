@@ -221,9 +221,9 @@
           <button type="button" id="otNew">+ New Employee Form</button>
         </div>
         <div class="sticky-action-bar">
-          <button type="button" class="primary" id="otSave">💾 Save OT Bill</button>
-          <button type="button" class="primary" id="otPrintAll">⎙ Print Full Set (${monthBills.length || 1})</button>
-          <button type="button" id="otPrintOne">Preview / PDF</button>
+          <button type="button" class="primary" id="otSave">💾 Save</button>
+          <button type="button" class="primary" id="otPrintAll">⎙ Full Set (${monthBills.length || 1})</button>
+          <button type="button" id="otPrintOne">⎙ PDF</button>
         </div>`;
     } else {
       const covHtml = `<div class="pagebox" data-group="otcov">${renderOTCoveringPage(otYM, monthBills, logos)}</div>`;
@@ -248,12 +248,9 @@
     }
 
     return `<section class="card noprint">
-      <div class="row" style="justify-content:space-between">
-        <div><h2>OT Bill &amp; Monthly Covering</h2><p class="hint">प्रत्येक कर्मचाऱ्याचा वेगळा OT फॉर्म (A4 Landscape) Save करा; महिन्याचे OT Covering Letter आपोआप तयार होते.</p></div>
-        <div class="seg" role="group">
-          <button type="button" data-otv="form" aria-pressed="${otView === "form"}">1 · Employee OT Form</button>
-          <button type="button" data-otv="covering" aria-pressed="${otView === "covering"}">2 · Monthly OT Covering (${monthBills.length})</button>
-        </div>
+      <div class="seg" role="group">
+        <button type="button" data-otv="form" aria-pressed="${otView === "form"}">1 · OT Form</button>
+        <button type="button" data-otv="covering" aria-pressed="${otView === "covering"}">2 · Covering (${monthBills.length})</button>
       </div>
       ${panel}
     </section>

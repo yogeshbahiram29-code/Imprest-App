@@ -138,8 +138,10 @@ describe('MSETCL Office Suite — Official Letters, Shift/Attendance, TA FA-02, 
       viewOT: (state: Record<string, unknown>, logos: Record<string, unknown>) => string;
     }>('ot_bill.js', 'OTBill');
     const html = OT.viewOT({ bill: [], settings: {} }, {});
-    expect(html).toContain('OT Bill');
-    expect(html).toContain('Monthly OT Covering');
+    expect(html).toContain('O.T.Bill');
+    expect(html).toContain('1 · OT Form');
+    expect(html).toContain('data-otv="covering"');
+    expect(html).toContain('Covering');
   });
 });
 

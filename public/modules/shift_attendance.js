@@ -281,42 +281,43 @@
     ).join("") || `<div class="pagebox landbox" data-group="shift">${shiftPrintPageHTML(shiftGroup, rows, info)}</div>`;
 
     return `<section class="card noprint">
-      <div class="row" style="justify-content:space-between">
-        <div><h2>Monthly Shift Schedule</h2><p class="hint">Shift सेलवर क्लिक करून A / B / C / G / O बदला. तारखा व वार आपोआप येतात.</p></div>
-        <div class="row"><label style="display:inline-flex;align-items:center;gap:6px">Month <input type="month" id="shYM" value="${esc(selYM)}" style="width:auto"></label>
-          <button type="button" class="primary" id="shPrint">⎙ Print / Save PDF</button></div>
+      <div class="sec-toolbar">
+        <label class="inline-lbl"><span>Month</span><input type="month" id="shYM" value="${esc(selYM)}"></label>
+        <button type="button" class="primary" id="shPrint">⎙ Print PDF</button>
       </div>
-      <div class="row">
-        <div class="seg" role="group">${SHIFT_GROUPS.map(g => `<button type="button" data-shg="${esc(g)}" aria-pressed="${shiftGroup === g}">${esc(g === "Assistant Engineer" ? "Addl. EE / AE" : g)} (${sm[g].length})</button>`).join("")}</div>
-        <button type="button" id="shAutoFill">⚡ Auto-Fill Rotation</button>
+      <div class="seg" role="group">${SHIFT_GROUPS.map(g => {
+        const lbl = g === "Assistant Engineer" ? "Addl. EE / AE" : g === "Vidyut Sahayak" ? "VS" : "Tech";
+        return `<button type="button" data-shg="${esc(g)}" aria-pressed="${shiftGroup === g}">${esc(lbl)} (${sm[g].length})</button>`;
+      }).join("")}</div>
+      <div class="action-strip cols-2">
+        <button type="button" id="shAutoFill">⚡ Auto-Fill</button>
         <button type="button" id="shAddRow">+ Add Row</button>
-        ${activeStaff.length ? `<select id="shPickStaff" style="width:auto"><option value="">+ Add from Staff Master…</option>${activeStaff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.designation ? " (" + esc(s.designation) + ")" : ""} [${esc(s.category || "Regular")}]</option>`).join("")}</select>` : ""}
       </div>
+      ${activeStaff.length ? `<select id="shPickStaff"><option value="">+ Add from Staff Master…</option>${activeStaff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.designation ? " (" + esc(s.designation) + ")" : ""} [${esc(s.category || "Regular")}]</option>`).join("")}</select>` : ""}
+      <p class="hint" style="margin:0">Tap cells to cycle A / B / C / G / O or leaves. Scroll right for days 1–${info.n}.</p>
       <div class="sticky-col-wrap">
         <table class="edtbl">
-          <thead><tr><th>Employee (Regular / OS)</th><th>Row</th>${info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.d}<br><small>${x.dow[0]}</small></th>`).join("")}<th></th></tr></thead>
+          <thead><tr><th>Employee</th><th>Row</th>${info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.d}<br><small>${x.dow[0]}</small></th>`).join("")}<th></th></tr></thead>
           <tbody>${rows.length ? rows.map((r, ri) => `
-            <tr><td rowspan="3" class="sticky-col" style="vertical-align:middle;min-width:170px;${empBgStyle(ri)}">
-                <input data-shname="${ri}" value="${esc(r.name)}" style="width:100%;padding:4px 6px;font-size:.8rem;font-weight:600;margin-bottom:4px;background:rgba(255,255,255,0.72);color:#0f172a">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:3px">
-                  <select data-shcat="${ri}" title="Category" style="padding:2px;font-size:.7rem"><option value="Regular" ${r.category !== "Outsource" ? "selected" : ""}>Regular</option><option value="Outsource" ${r.category === "Outsource" ? "selected" : ""}>OS</option></select>
-                  <select data-shoff="${ri}" title="Weekly Off Day" style="padding:2px;font-size:.7rem">${DAYS_SHORT.map(dw => `<option value="${dw}" ${(r.offDay || "SAT") === dw ? "selected" : ""}>Off: ${dw}</option>`).join("")}</select>
-                </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px">
-                  <select data-shstart="${ri}" title="Starting Duty" style="padding:2px;font-size:.7rem">${["A","B","C","G"].map(s => `<option value="${s}" ${(r.startShift || "A") === s ? "selected" : ""}>Start: ${s}${s==="A"?" (Night)":""}</option>`).join("")}</select>
-                  <select data-shpat="${ri}" title="Shift Pattern" style="padding:2px;font-size:.7rem">
+            <tr><td rowspan="3" class="sticky-col sh-emp-cell" style="${empBgStyle(ri)}">
+                <input class="tint-name" data-shname="${ri}" value="${esc(r.name)}" style="font-size:.76rem">
+                <div class="sh-ctl-grid">
+                  <select data-shcat="${ri}" title="Category"><option value="Regular" ${r.category !== "Outsource" ? "selected" : ""}>Reg</option><option value="Outsource" ${r.category === "Outsource" ? "selected" : ""}>OS</option></select>
+                  <select data-shoff="${ri}" title="Weekly Off Day">${DAYS_SHORT.map(dw => `<option value="${dw}" ${(r.offDay || "SAT") === dw ? "selected" : ""}>${dw}</option>`).join("")}</select>
+                  <select data-shstart="${ri}" title="Starting Duty">${["A","B","C","G"].map(s => `<option value="${s}" ${(r.startShift || "A") === s ? "selected" : ""}>${s}${s==="A"?"·Night":""}</option>`).join("")}</select>
+                  <select data-shpat="${ri}" title="Shift Pattern">
                     <option value="rot" ${(r.pattern || "rot") === "rot" ? "selected" : ""}>A→C→B</option>
-                    <option value="reliever" ${r.pattern === "reliever" ? "selected" : ""}>Reliever (G+ACB)</option>
-                    <option value="gen" ${r.pattern === "gen" ? "selected" : ""}>General (G)</option>
+                    <option value="reliever" ${r.pattern === "reliever" ? "selected" : ""}>Reliever</option>
+                    <option value="gen" ${r.pattern === "gen" ? "selected" : ""}>General</option>
                     <option value="manual" ${r.pattern === "manual" ? "selected" : ""}>Manual</option>
                   </select>
                 </div>
               </td>
-              <td><small><b>Leave</b></small></td>${info.days.map(x => `<td><button type="button" class="cellbtn lv-${esc((r.leave && r.leave[x.d]) || "")}" data-shlv="${ri}:${x.d}" title="Click: CL / PH / EL / HPL / EOL">${esc((r.leave && r.leave[x.d]) || "·")}</button></td>`).join("")}
-              <td rowspan="3"><button type="button" class="danger" data-shdel="${ri}" style="padding:3px 7px;font-size:.75rem">✕</button></td></tr>
-            <tr><td><b>Shift</b></td>${info.days.map(x => `<td><button type="button" class="cellbtn sh-${esc((r.shift && r.shift[x.d]) || "")}" data-shcell="${ri}:${x.d}">${esc((r.shift && r.shift[x.d]) || "·")}</button></td>`).join("")}</tr>
-            <tr><td><small>OT</small></td>${info.days.map(x => `<td><input data-shot="${ri}:${x.d}" value="${esc((r.ot && r.ot[x.d]) || "")}" placeholder="" style="width:28px;padding:2px;font-size:.7rem;text-align:center"></td>`).join("")}</tr>
-          `).join("") : `<tr><td colspan="${info.n + 3}" class="hint" style="padding:12px">वर "+ Add from Staff Master" किंवा "+ Add Row" वरून Regular किंवा Outsource कर्मचारी जोडा.</td></tr>`}</tbody>
+              <td><small><b>Lv</b></small></td>${info.days.map(x => `<td><button type="button" class="cellbtn lv-${esc((r.leave && r.leave[x.d]) || "")}" data-shlv="${ri}:${x.d}" title="Click: CL / PH / EL / HPL / EOL">${esc((r.leave && r.leave[x.d]) || "·")}</button></td>`).join("")}
+              <td rowspan="3"><button type="button" class="danger row-del-btn" data-shdel="${ri}" aria-label="Remove row">✕</button></td></tr>
+            <tr><td><small><b>Sh</b></small></td>${info.days.map(x => `<td><button type="button" class="cellbtn sh-${esc((r.shift && r.shift[x.d]) || "")}" data-shcell="${ri}:${x.d}">${esc((r.shift && r.shift[x.d]) || "·")}</button></td>`).join("")}</tr>
+            <tr><td><small>OT</small></td>${info.days.map(x => `<td><input data-shot="${ri}:${x.d}" value="${esc((r.ot && r.ot[x.d]) || "")}" placeholder=""></td>`).join("")}</tr>
+          `).join("") : `<tr><td colspan="${info.n + 3}" class="hint" style="padding:14px">वर "+ Add from Staff Master" किंवा "+ Add Row" वरून कर्मचारी जोडा.</td></tr>`}</tbody>
         </table>
       </div>
     </section>
@@ -632,62 +633,63 @@
 
     let editor = "";
     if (attTab === "staff") {
-      editor = `<div class="row">
-        <button type="button" id="attSyncShift">🔄 Sync Nights &amp; Offs from Shift Schedule</button>
-        <button type="button" id="attSyncMaster">👥 Refresh from Staff Master</button>
+      editor = `<div class="action-strip">
+        <button type="button" id="attSyncShift">🔄 Sync Shift</button>
+        <button type="button" id="attSyncMaster">👥 Staff List</button>
         <button type="button" id="attAddStaff">+ Add Row</button>
       </div>
-      <div class="grid">
-        <label>दिनांक (पत्रावर)<input id="attDateInp" value="${esc(attRefDate)}" placeholder="०१.०३.२०२६"></label>
-        <label style="grid-column:span 2">प्रमाणपत्र ओळ (रिकामी ठेवल्यास गणवेश = होय नुसार ऑटोमॅटिक येते)<input id="attCertInp" value="${esc(attCertCustom)}" placeholder="${esc(autoUniformCert(staffRows) || "गणवेश = होय निवडा...")}"></label>
-      </div>
+      <details class="form-group"><summary>📝 Letter Date &amp; Uniform Certificate</summary>
+        <div class="grid">
+          <label>दिनांक (पत्रावर)<input id="attDateInp" value="${esc(attRefDate)}" placeholder="०१.०३.२०२६"></label>
+          <label style="grid-column:1/-1">प्रमाणपत्र ओळ (रिकामी ठेवल्यास गणवेश = होय नुसार ऑटोमॅटिक येते)<input id="attCertInp" value="${esc(attCertCustom)}" placeholder="${esc(autoUniformCert(staffRows) || "गणवेश = होय निवडा...")}"></label>
+        </div>
+      </details>
       <div class="sticky-col-wrap"><table class="edtbl">
-        <thead><tr><th>नाव</th><th>भ.नि.नि./SAP</th><th>पद</th><th>EL (अर्जित)</th><th>HPL (अर्धसरा.)</th><th>CL(कि) / PH(वै)</th><th>EOL (गैरहजर)</th><th>Leave</th><th>वाहन</th><th>गणवेश</th><th>मुख्यालयी</th><th>निवासी</th><th>रात्रपाळी</th><th>आठवडा सुट्टी</th><th>शेरा</th><th></th></tr></thead>
+        <thead><tr><th>नाव</th><th>भ.नि.नि./SAP</th><th>पद</th><th>EL</th><th>HPL</th><th>CL / PH</th><th>EOL</th><th>Leave</th><th>वाहन</th><th>गणवेश</th><th>मुख्यालयी</th><th>निवासी</th><th>रात्रपाळी</th><th>आठवडा सुट्टी</th><th>शेरा</th><th></th></tr></thead>
         <tbody>${staffRows.map((r, i) => `<tr>
-          <td class="sticky-col" style="${empBgStyle(i)}"><input data-sa="${i}:name" value="${esc(r.name)}" style="min-width:130px;padding:4px 6px;font-weight:600;background:rgba(255,255,255,0.72);color:#0f172a"></td>
-          <td><input data-sa="${i}:sap" value="${esc(r.sap)}" style="width:82px;padding:3px"></td>
-          <td><input data-sa="${i}:post" value="${esc(r.post)}" style="width:82px;padding:3px"></td>
-          <td><input data-sa="${i}:el" value="${esc(r.el)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:hpl" value="${esc(r.hpl)}" placeholder="-" style="width:58px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:cl" value="${esc(r.cl)}" placeholder="-" style="width:105px;padding:3px"></td>
-          <td><input data-sa="${i}:abs" value="${esc(r.abs)}" placeholder="-" style="width:54px;padding:3px;text-align:center"></td>
-          <td><button type="button" data-saleave="${i}" style="padding:3px 7px;font-size:.74rem;white-space:nowrap">+ Leave</button></td>
-          <td><input data-sa="${i}:veh" value="${esc(r.veh)}" style="width:40px;padding:3px"></td>
-          <td><select data-sa="${i}:uni" style="padding:3px;font-size:.78rem"><option value="नाही" ${r.uni !== "होय" ? "selected" : ""}>नाही</option><option value="होय" ${r.uni === "होय" ? "selected" : ""}>होय</option></select></td>
-          <td><input data-sa="${i}:hq" value="${esc(r.hq)}" style="width:40px;padding:3px"></td>
-          <td><input data-sa="${i}:qtr" value="${esc(r.qtr)}" style="width:40px;padding:3px"></td>
-          <td><input data-sa="${i}:nights" value="${esc(r.nights)}" style="width:38px;padding:3px;text-align:center"></td>
-          <td><input data-sa="${i}:offs" value="${esc(r.offs)}" style="width:80px;padding:3px"></td>
-          <td><input data-sa="${i}:remark" value="${esc(r.remark)}" style="min-width:95px;padding:3px"></td>
-          <td><button type="button" class="danger" data-sadel="${i}" style="padding:3px 7px">✕</button></td>
+          <td class="sticky-col att-name-cell" style="${empBgStyle(i)}"><input class="tint-name" data-sa="${i}:name" value="${esc(r.name)}" placeholder="(blank row)"></td>
+          <td><input data-sa="${i}:sap" value="${esc(r.sap)}" style="width:90px"></td>
+          <td><input data-sa="${i}:post" value="${esc(r.post)}" style="width:96px"></td>
+          <td><input data-sa="${i}:el" value="${esc(r.el)}" placeholder="-" style="width:54px;text-align:center"></td>
+          <td><input data-sa="${i}:hpl" value="${esc(r.hpl)}" placeholder="-" style="width:54px;text-align:center"></td>
+          <td><input data-sa="${i}:cl" value="${esc(r.cl)}" placeholder="-" style="width:100px"></td>
+          <td><input data-sa="${i}:abs" value="${esc(r.abs)}" placeholder="-" style="width:50px;text-align:center"></td>
+          <td><button type="button" class="mini-act-btn" data-saleave="${i}">+ Leave</button></td>
+          <td><input data-sa="${i}:veh" value="${esc(r.veh)}" style="width:46px;text-align:center"></td>
+          <td><select data-sa="${i}:uni" style="width:62px"><option value="नाही" ${r.uni !== "होय" ? "selected" : ""}>नाही</option><option value="होय" ${r.uni === "होय" ? "selected" : ""}>होय</option></select></td>
+          <td><input data-sa="${i}:hq" value="${esc(r.hq)}" style="width:46px;text-align:center"></td>
+          <td><input data-sa="${i}:qtr" value="${esc(r.qtr)}" style="width:46px;text-align:center"></td>
+          <td><input data-sa="${i}:nights" value="${esc(r.nights)}" style="width:44px;text-align:center"></td>
+          <td><input data-sa="${i}:offs" value="${esc(r.offs)}" style="width:82px"></td>
+          <td><input data-sa="${i}:remark" value="${esc(r.remark)}" style="min-width:96px"></td>
+          <td><button type="button" class="danger row-del-btn" data-sadel="${i}" aria-label="Remove row">✕</button></td>
         </tr>`).join("")}</tbody></table></div>`;
     } else {
-      editor = `<div class="row">
-        <button type="button" id="osSyncShift">🔄 Sync from Shift Schedule</button>
-        <button type="button" id="osMarkAll">✓ Mark All Present (P)</button>
-        <button type="button" id="osSyncMaster">👥 Refresh from Staff Master</button>
-        <button type="button" id="osAddRow">+ Add OS Employee</button>
+      editor = `<div class="action-strip cols-2">
+        <button type="button" id="osSyncShift">🔄 Sync Shift</button>
+        <button type="button" id="osMarkAll">✓ Mark All P</button>
+        <button type="button" id="osSyncMaster">👥 Staff List</button>
+        <button type="button" id="osAddRow">+ Add OS</button>
       </div>
       <div class="sticky-col-wrap"><table class="edtbl">
         <thead><tr><th>Employee</th><th>Post</th>${info.days.map(x => `<th>${x.d}</th>`).join("")}<th>OT</th><th></th></tr></thead>
         <tbody>${osRows.map((r, i) => `<tr>
-          <td class="sticky-col" style="${empBgStyle(i)}"><input data-os="${i}:name" value="${esc(r.name)}" style="min-width:135px;padding:4px 6px;font-weight:600;background:rgba(255,255,255,0.72);color:#0f172a"></td>
-          <td><input data-os="${i}:post" value="${esc(r.post)}" style="width:66px;padding:4px"></td>
+          <td class="sticky-col att-name-cell" style="${empBgStyle(i)}"><input class="tint-name" data-os="${i}:name" value="${esc(r.name)}"></td>
+          <td><input data-os="${i}:post" value="${esc(r.post)}" style="width:76px"></td>
           ${info.days.map(x => `<td><button type="button" class="cellbtn os-${esc((r.days && r.days[x.d]) || "")}" data-oscell="${i}:${x.d}">${esc((r.days && r.days[x.d]) || "·")}</button></td>`).join("")}
-          <td><input data-os="${i}:ot" value="${esc(r.ot || 0)}" style="width:40px;padding:4px;text-align:center"></td>
-          <td><button type="button" class="danger" data-osdel="${i}" style="padding:3px 7px">✕</button></td>
+          <td><input data-os="${i}:ot" value="${esc(r.ot || 0)}" style="width:44px;text-align:center"></td>
+          <td><button type="button" class="danger row-del-btn" data-osdel="${i}" aria-label="Remove row">✕</button></td>
         </tr>`).join("")}</tbody></table></div>`;
     }
 
     return `<section class="card noprint">
-      <div class="row" style="justify-content:space-between">
-        <div><h2>Attendance Registers</h2><p class="hint">Staff Attendance (मराठी) आणि Outsource Attendance — दोन्ही A4 Landscape प्रिंटसाठी तयार.</p></div>
-        <div class="row"><label style="display:inline-flex;align-items:center;gap:6px">Month <input type="month" id="attYM" value="${esc(selYM)}" style="width:auto"></label>
-          <button type="button" class="primary" id="attPrint">⎙ Print / Save PDF</button></div>
+      <div class="sec-toolbar">
+        <label class="inline-lbl"><span>Month</span><input type="month" id="attYM" value="${esc(selYM)}"></label>
+        <button type="button" class="primary" id="attPrint">⎙ Print PDF</button>
       </div>
       <div class="seg" role="group">
-        <button type="button" data-atab="staff" aria-pressed="${attTab === "staff"}">Staff Attendance (${staffRows.length})</button>
-        <button type="button" data-atab="os" aria-pressed="${attTab === "os"}">Outsource Attendance (${osRows.length})</button>
+        <button type="button" data-atab="staff" aria-pressed="${attTab === "staff"}">Staff (${staffRows.length})</button>
+        <button type="button" data-atab="os" aria-pressed="${attTab === "os"}">Outsource (${osRows.length})</button>
       </div>
       ${editor}
     </section>

@@ -370,14 +370,14 @@
     payment: ["Imprest Billing", null],
     bills: ["Imprest Billing", null],
     print: ["Imprest Billing", null],
-    letters: ["Official Letters & Orders", "7 MSETCL Formats · RTI & MAHATRANSCO"],
-    staff: ["Staff Master", "Regular · Outsource · Relieved Archive"],
-    shift: ["Shift Schedule", "Monthly Technician, VS & AE Roster"],
-    attendance: ["Attendance Registers", "Staff Attendance (मराठी) & Outsource Attendance"],
-    ta: ["FA-02 TA Bill & Covering", "प्रवास तपशील (Landscape) & हिशोब व प्रमाणपत्र (Portrait)"],
-    ot: ["OT Bill & Monthly Covering", "Employee OT Forms (Landscape) + Combined Covering"],
-    history: ["Imprest History", "Saved & Closed PI / TI Batches"],
-    settings: ["Settings", "Station Profile, Cloud Sync & Paper"],
+    letters: ["Letters & Orders", ""],
+    staff: ["Staff Master", ""],
+    shift: ["Shift Schedule", ""],
+    attendance: ["Attendance", ""],
+    ta: ["TA Bill (FA-02)", ""],
+    ot: ["OT Bill", ""],
+    history: ["History", ""],
+    settings: ["Settings", ""],
   };
   function renderMeta(extra) {
     const h1 = document.querySelector("header.top h1");
@@ -391,7 +391,7 @@
     if (h1) h1.textContent = info[0];
     const offline = (cloudOn() && !(window.ImprestNative ? window.ImprestNative.isOnline() : navigator.onLine)) ? `<span class="chip bad">⚠ Offline – entry save hot nahi</span>` : "";
     if (info[1] !== null) {
-      $("#meta").innerHTML = offline + `<span>${esc(info[1])}</span>`;
+      $("#meta").innerHTML = offline + (info[1] ? `<span>${esc(info[1])}</span>` : "");
       return;
     }
     const c = controls();
@@ -1465,6 +1465,29 @@
     else if (t === "ta" && TA) TA.bindTA(ctx);
     else if (t === "ot" && OT) OT.bindOT(ctx);
     else if (t === "payment") bindPayment(); else if (t === "bills") bindBills(); else if (t === "print") bindPrint(); else if (t === "history") bindHistory(); else bindSettings();
+    if (["shift", "attendance", "ta", "ot"].includes(t)) {
+      const pa = main.querySelector("#printArea");
+      if (pa && !main.querySelector(".preview-toggle")) {
+        const count = pa.querySelectorAll(".pagebox").length || 1;
+        const lbl = t === "ta" ? `A4 Preview (${count} page${count === 1 ? "" : "s"})` : `A4 Landscape Preview (${count} page${count === 1 ? "" : "s"})`;
+        const isMobile = typeof window !== "undefined" && window.innerWidth < 920;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "preview-toggle noprint";
+        const renderBtn = open => {
+          btn.setAttribute("aria-expanded", String(open));
+          btn.innerHTML = `<span>📄 ${lbl}</span><span class="pt-pill">${open ? "Hide" : "Show"}</span>`;
+        };
+        if (isMobile) pa.classList.add("m-fold");
+        renderBtn(!isMobile);
+        btn.addEventListener("click", () => {
+          const open = pa.classList.toggle("m-fold") === false;
+          renderBtn(open);
+          if (open) fitPages();
+        });
+        pa.parentNode.insertBefore(btn, pa);
+      }
+    }
     renderMeta(); window.scrollTo(0, 0);
   }
   document.querySelectorAll("nav.tabs button[data-tab], aside.sidebar button[data-tab], #impSubnav button, #moreSheet button[data-tab]").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));

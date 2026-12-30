@@ -24,129 +24,116 @@
     const bal = controls ? money(controls.currentBalance) : "₹0.00";
     if (isStaff) {
       return `<section class="card hub-hero">
-        <div class="hub-top">
-          <div>
-            ${logos && logos.msetcl ? `<div class="hub-brand-pill"><img src="${logos.msetcl}" alt="MAHATRANSCO"></div>` : ""}
-            <p class="hint" style="margin:0;text-transform:uppercase;letter-spacing:.06em;font-weight:600">220/132 kV Sub-Station, Walchandnagar</p>
-            <h2 style="font-size:1.25rem;margin:2px 0 0">MSETCL Staff Portal</h2>
-          </div>
-          <span class="chip" style="background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28)">Staff Access</span>
+        <div class="hub-hero-head">
+          ${logos && logos.msetcl ? `<div class="hub-brand-pill"><img src="${logos.msetcl}" alt="MAHATRANSCO"></div>` : `<b>MSETCL</b>`}
+          <span class="hero-live-pill"><span class="hero-live-dot"></span>220→132 kV</span>
         </div>
-        <p class="hint" style="margin:6px 0 0">You have access to Shift Schedules, Leaves / Attendance, TA Bills, and OT Bills.</p>
+        <h2 style="font-size:1.12rem;margin:0">Staff Portal · Walchandnagar</h2>
+        <p class="hint" style="margin:0">Shift Schedules, Leaves / Attendance, TA &amp; OT Bills.</p>
       </section>
+      <div class="hub-sec-lbl">Operations &amp; Bills</div>
       <section class="hub-grid">
         <button type="button" class="svc-card active" data-go="shift">
-          <span class="svc-badge ok">Active</span>
-          <div class="svc-ico">📅</div>
-          <b>Shift Schedule &amp; Leaves</b>
-          <span>Monthly Technician, VS &amp; AE Shift Chart + Daily Leave Entry</span>
+          <div class="svc-top"><div class="svc-ico">📅</div><span class="svc-badge ok">Active</span></div>
+          <b>Shift Schedule</b>
+          <span>Monthly Tech, VS &amp; AE chart + leaves</span>
         </button>
         <button type="button" class="svc-card active" data-go="attendance">
-          <span class="svc-badge ok">Leaves</span>
-          <div class="svc-ico">📋</div>
-          <b>Attendance &amp; Leave Entry</b>
-          <span>Enter CL / PH / EL / HPL / EOL &amp; View Attendance Register</span>
+          <div class="svc-top"><div class="svc-ico">📋</div><span class="svc-badge ok">Leaves</span></div>
+          <b>Attendance</b>
+          <span>CL / PH / EL / HPL / EOL &amp; register</span>
         </button>
         <button type="button" class="svc-card active" data-go="ta">
-          <span class="svc-badge ok">FA-02</span>
-          <div class="svc-ico">🚆</div>
+          <div class="svc-top"><div class="svc-ico">🚆</div><span class="svc-badge ok">FA-02</span></div>
           <b>TA Bill (FA-02)</b>
-          <span>प्रवास तपशील (Landscape) &amp; हिशोब प्रमाणपत्र (Portrait)</span>
+          <span>प्रवास तपशील व हिशोब प्रमाणपत्र</span>
         </button>
         <button type="button" class="svc-card active" data-go="ot">
-          <span class="svc-badge ok">OT + Cov</span>
-          <div class="svc-ico">⏱</div>
-          <b>OT Bill &amp; Covering</b>
-          <span>Employee OT Forms (Landscape) + Monthly OT Covering</span>
+          <div class="svc-top"><div class="svc-ico">⏱</div><span class="svc-badge ok">OT + Cov</span></div>
+          <b>OT Bill</b>
+          <span>OT Forms &amp; monthly covering</span>
         </button>
       </section>`;
     }
     return `<section class="card hub-hero">
-      <div class="hub-top">
-        <div>
-          ${logos && logos.msetcl ? `<div class="hub-brand-pill"><img src="${logos.msetcl}" alt="MAHATRANSCO"></div>` : ""}
-          <p class="hint" style="margin:0;text-transform:uppercase;letter-spacing:.06em;font-weight:600">220/132 kV Sub-Station, Walchandnagar</p>
-          <h2 style="font-size:1.25rem;margin:2px 0 0">MSETCL Office Suite</h2>
-        </div>
-        <button type="button" class="primary" data-go="bills">+ New Bill</button>
+      <div class="hub-hero-head">
+        ${logos && logos.msetcl ? `<div class="hub-brand-pill"><img src="${logos.msetcl}" alt="MAHATRANSCO"></div>` : `<b>MSETCL</b>`}
+        <span class="hero-live-pill"><span class="hero-live-dot"></span>220→132 kV</span>
       </div>
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <span class="hero-live-pill"><span class="hero-live-dot"></span>220/132 kV LIVE GRID FLOW</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <h2 style="font-size:1.1rem;margin:0">Walchandnagar S/S</h2>
+        <span class="hint" style="font-size:.68rem;letter-spacing:.04em;text-transform:uppercase">EHV O&amp;M</span>
       </div>
-      <svg class="hero-flow-svg" viewBox="0 0 800 62" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <!-- 220 kV Bus -->
-        <path class="cf-line" d="M 16 24 H 376"/>
-        <path class="cf-pulse" d="M 16 24 H 376"/>
-        <!-- Standard IEC Interlocking ICT Transformer Symbol (220/132 kV) -->
-        <circle cx="390" cy="24" r="14" fill="rgba(13,37,63,0.65)" stroke="#38bdf8" stroke-width="2.2"/>
-        <circle cx="410" cy="24" r="14" fill="rgba(13,37,63,0.45)" stroke="#f59e0b" stroke-width="2.2"/>
-        <circle cx="390" cy="24" r="14" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
-        <!-- 132 kV Bus -->
-        <path class="cf-line red" d="M 424 24 H 784"/>
-        <path class="cf-pulse p3" d="M 424 24 H 784"/>
-        <!-- Bus End Nodes -->
-        <circle class="cf-node" cx="16" cy="24" r="4"/>
-        <circle class="cf-node amber" cx="784" cy="24" r="4"/>
-        <!-- Clean Non-Overlapping Labels -->
-        <text x="190" y="14" text-anchor="middle" fill="#93c5fd" font-size="11" font-family="sans-serif" font-weight="700" letter-spacing="0.5">220 kV BUS</text>
-        <text x="400" y="55" text-anchor="middle" fill="#fde68a" font-size="11" font-family="sans-serif" font-weight="700" letter-spacing="1">ICT</text>
-        <text x="610" y="14" text-anchor="middle" fill="#fca5a5" font-size="11" font-family="sans-serif" font-weight="700" letter-spacing="0.5">132 kV BUS</text>
+      <svg class="hero-flow-svg" viewBox="0 0 800 44" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <path class="cf-line" d="M 16 20 H 376"/>
+        <path class="cf-pulse" d="M 16 20 H 376"/>
+        <circle cx="390" cy="20" r="12" fill="rgba(13,37,63,0.65)" stroke="#38bdf8" stroke-width="2"/>
+        <circle cx="410" cy="20" r="12" fill="rgba(13,37,63,0.45)" stroke="#f59e0b" stroke-width="2"/>
+        <circle cx="390" cy="20" r="12" fill="none" stroke="#38bdf8" stroke-width="2"/>
+        <path class="cf-line red" d="M 424 20 H 784"/>
+        <path class="cf-pulse p3" d="M 424 20 H 784"/>
+        <circle class="cf-node" cx="16" cy="20" r="3.5"/>
+        <circle class="cf-node amber" cx="784" cy="20" r="3.5"/>
+        <text x="190" y="12" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="sans-serif" font-weight="700">220 kV BUS</text>
+        <text x="400" y="42" text-anchor="middle" fill="#fde68a" font-size="10" font-family="sans-serif" font-weight="700">ICT</text>
+        <text x="610" y="12" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="sans-serif" font-weight="700">132 kV BUS</text>
       </svg>
       <div class="kpis">
-        <div class="kpi"><span>Imprest Cash in Hand</span><b>${bal}</b></div>
+        <div class="kpi"><span>Cash in Hand</span><b>${bal}</b></div>
         <div class="kpi"><span>Active Bills</span><b>${bills}</b></div>
         <div class="kpi"><span>Active Staff</span><b>${activeStaff}</b></div>
         <div class="kpi"><span>Saved Letters</span><b>${off.letters.length}</b></div>
       </div>
+      <div class="hub-quick">
+        <button type="button" class="primary" data-go="bills">+ New Bill</button>
+        <button type="button" data-go="payment">₹ Payment</button>
+        <button type="button" data-go="shift">📅 Shift</button>
+      </div>
     </section>
+    <div class="hub-sec-lbl">Operations &amp; Registers</div>
     <section class="hub-grid">
-      <button type="button" class="svc-card active" data-go="bills">
-        <span class="svc-badge ok">Active</span>
-        <div class="svc-ico">₹</div>
-        <b>Imprest Billing</b>
-        <span>PI / TI Bills, C/V, Form-2, GST &amp; Covering Letters</span>
-      </button>
-      <button type="button" class="svc-card active" data-go="letters">
-        <span class="svc-badge ok">7 Formats</span>
-        <div class="svc-ico">✉</div>
-        <b>Official Letters &amp; Orders</b>
-        <span>OT Covering, Relieving, Training &amp; Marathi Orders</span>
-      </button>
-      <button type="button" class="svc-card active" data-go="staff">
-        <span class="svc-badge ok">${activeStaff} Active</span>
-        <div class="svc-ico">👥</div>
-        <b>Staff Master</b>
-        <span>Regular &amp; Outsource, Joining, Training &amp; Relieved</span>
-      </button>
-      <button type="button" class="svc-card active" data-go="history">
-        <span class="svc-badge pi">${state.history.length} Saved</span>
-        <div class="svc-ico">🕘</div>
-        <b>Imprest History</b>
-        <span>Closed PI / TI batches, search &amp; reprint PDFs</span>
-      </button>
       <button type="button" class="svc-card active" data-go="shift">
-        <span class="svc-badge ok">Active</span>
-        <div class="svc-ico">📅</div>
+        <div class="svc-top"><div class="svc-ico">📅</div><span class="svc-badge ok">Active</span></div>
         <b>Shift Schedule</b>
-        <span>Monthly Technician, VS &amp; AE Shift Chart (A4 Landscape)</span>
+        <span>Monthly Tech, VS &amp; AE roster</span>
       </button>
       <button type="button" class="svc-card active" data-go="attendance">
-        <span class="svc-badge ok">Staff &amp; OS</span>
-        <div class="svc-ico">📋</div>
-        <b>Attendance Registers</b>
-        <span>मराठी Staff Attendance &amp; Outsource Attendance + Shift Sync</span>
+        <div class="svc-top"><div class="svc-ico">📋</div><span class="svc-badge ok">Staff &amp; OS</span></div>
+        <b>Attendance</b>
+        <span>मराठी Staff &amp; OS + Shift Sync</span>
       </button>
-      <button type="button" class="svc-card active" data-go="ot">
-        <span class="svc-badge ok">OT + Cov</span>
-        <div class="svc-ico">⏱</div>
-        <b>OT Bill &amp; Covering</b>
-        <span>Employee OT Forms (Landscape) + Monthly OT Covering</span>
+      <button type="button" class="svc-card active" data-go="staff">
+        <div class="svc-top"><div class="svc-ico">👥</div><span class="svc-badge ok">${activeStaff} Active</span></div>
+        <b>Staff Master</b>
+        <span>Regular, Outsource &amp; Relieved</span>
+      </button>
+      <button type="button" class="svc-card active" data-go="letters">
+        <div class="svc-top"><div class="svc-ico">✉</div><span class="svc-badge ok">7 Formats</span></div>
+        <b>Letters &amp; Orders</b>
+        <span>OT Cov, Relieving &amp; Marathi</span>
+      </button>
+    </section>
+    <div class="hub-sec-lbl">Finance &amp; Bills</div>
+    <section class="hub-grid">
+      <button type="button" class="svc-card active" data-go="bills">
+        <div class="svc-top"><div class="svc-ico">₹</div><span class="svc-badge ok">Active</span></div>
+        <b>Imprest Billing</b>
+        <span>PI / TI, C/V, Form-2 &amp; GST</span>
       </button>
       <button type="button" class="svc-card active" data-go="ta">
-        <span class="svc-badge ok">FA-02</span>
-        <div class="svc-ico">🚆</div>
+        <div class="svc-top"><div class="svc-ico">🚆</div><span class="svc-badge ok">FA-02</span></div>
         <b>TA Bill (FA-02)</b>
-        <span>प्रवास तपशील (Landscape) &amp; हिशोब प्रमाणपत्र (Portrait)</span>
+        <span>प्रवास तपशील व प्रमाणपत्र</span>
+      </button>
+      <button type="button" class="svc-card active" data-go="ot">
+        <div class="svc-top"><div class="svc-ico">⏱</div><span class="svc-badge ok">OT + Cov</span></div>
+        <b>OT Bill</b>
+        <span>OT 2025 Forms &amp; Covering</span>
+      </button>
+      <button type="button" class="svc-card active" data-go="history">
+        <div class="svc-top"><div class="svc-ico">🕘</div><span class="svc-badge pi">${state.history.length} Saved</span></div>
+        <b>History</b>
+        <span>Closed PI / TI batches &amp; PDFs</span>
       </button>
     </section>`;
   }
@@ -169,29 +156,27 @@
     const statusChip = s => s.status === "Relieved" ? `<span class="chip bad">Relieved${s.relievingDate ? " · " + esc(s.relievingDate) : ""}</span>`
       : s.status === "Training" ? `<span class="chip warn">Training</span>` : `<span class="chip">Active</span>`;
     return `<section class="card">
-      <div class="row" style="justify-content:space-between">
-        <div><h2>Staff Master</h2><p class="hint">Relieve केलेले कर्मचारी delete होत नाहीत—जुने रेकॉर्ड सुरक्षित राहतात.</p></div>
-        <button type="button" class="primary" id="addStaffBtn">+ Add / Join Staff</button>
+      <div class="sec-head">
+        <div><h2>Staff Master</h2><p class="hint">Relieve केलेले कर्मचारी सुरक्षित राहतात.</p></div>
+        <button type="button" class="primary" id="addStaffBtn">+ Add Staff</button>
       </div>
-      <div class="row">
-        <div class="seg" role="group">
-          <button type="button" data-sflt="Active" aria-pressed="${staffFilter === "Active"}">Regular (${regActive})</button>
-          <button type="button" data-sflt="Outsource" aria-pressed="${staffFilter === "Outsource"}">Outsource (${osActive})</button>
-          <button type="button" data-sflt="Relieved" aria-pressed="${staffFilter === "Relieved"}">Relieved (${relCount})</button>
-        </div>
-        <input id="staffQ" placeholder="Search name, SAP ID, post…" value="${esc(staffQuery)}" style="flex:1;min-width:160px">
+      <div class="seg" role="group">
+        <button type="button" data-sflt="Active" aria-pressed="${staffFilter === "Active"}">Regular (${regActive})</button>
+        <button type="button" data-sflt="Outsource" aria-pressed="${staffFilter === "Outsource"}">OS (${osActive})</button>
+        <button type="button" data-sflt="Relieved" aria-pressed="${staffFilter === "Relieved"}">Relieved (${relCount})</button>
       </div>
+      <input id="staffQ" placeholder="Search name, SAP ID, post…" value="${esc(staffQuery)}">
       <div class="list">
         ${list.length ? list.map(s => `<div class="staff-row">
           <div class="staff-info">
             <b>${esc(s.name)}${s.sapId ? ` <span class="hint">(${esc(s.sapId)})</span>` : ""}</b>
             <div class="staff-sub">${esc(s.designation || "—")} · <span class="chip pi">${esc(s.category || "Regular")}</span> ${statusChip(s)}${s.joiningDate ? ` · Joined ${esc(s.joiningDate)}` : ""}</div>
           </div>
-          <div class="row">
-            <button type="button" data-sedit="${esc(s.id)}">Edit</button>
-            ${s.status !== "Relieved" ? `<button type="button" data-srel="${esc(s.id)}">Relieve Order</button><button type="button" data-strg="${esc(s.id)}">Training</button>` : ""}
+          <div class="row" style="gap:6px">
+            <button type="button" class="compact-btn" data-sedit="${esc(s.id)}" style="padding:6px 10px;font-size:.78rem">Edit</button>
+            ${s.status !== "Relieved" ? `<button type="button" class="compact-btn" data-srel="${esc(s.id)}" style="padding:6px 10px;font-size:.78rem">Relieve</button><button type="button" class="compact-btn" data-strg="${esc(s.id)}" style="padding:6px 10px;font-size:.78rem">Training</button>` : ""}
           </div>
-        </div>`).join("") : `<p class="hint">या यादीत सध्या कर्मचारी नाहीत. वर "+ Add / Join Staff" वरून जोडा.</p>`}
+        </div>`).join("") : `<p class="hint">या यादीत सध्या कर्मचारी नाहीत. वर "+ Add Staff" वरून जोडा.</p>`}
       </div>
     </section>`;
   }

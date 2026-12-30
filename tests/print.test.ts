@@ -455,7 +455,7 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
     expect(attArea).toContain('width:12.5%');
     expect(attArea).toContain('width:11.5%');
     expect(attHtml).toContain('sticky-col-wrap');
-    expect(attHtml).toContain('class="sticky-col"');
+    expect(attHtml).toMatch(/class="sticky-col\b/);
     expect(attHtml).toContain('border-left:4px solid');
 
     // 2. Addl. EE / AE tab label + Manual option + colored sticky column + honorific-insensitive Marathi/English Staff Master cross-ref
@@ -477,7 +477,7 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
     expect(shHtml).toContain('data-shg="Assistant Engineer"');
     expect(shHtml).toContain('value="manual"');
     expect(shHtml).toContain('border-left:4px solid');
-    expect(shHtml).toContain('class="sticky-col"');
+    expect(shHtml).toMatch(/class="sticky-col\b/);
 
     const staffList = [
       { id: 's1', name: 'Mr. Yogesh Bahiram (AEE)', nameMarathi: 'श्री. योगेश बहिराम', sapId: '14681' },

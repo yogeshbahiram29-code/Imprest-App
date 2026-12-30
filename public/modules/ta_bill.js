@@ -421,9 +421,9 @@
           <button type="button" id="taNew">+ New Employee Form</button>
         </div>
         <div class="sticky-action-bar">
-          <button type="button" class="primary" id="taSave">💾 Save TA Bill</button>
-          <button type="button" class="primary" id="taPrintAll">⎙ Print Full Set (${monthBills.length || 1})</button>
-          <button type="button" id="taPrint">Preview / PDF</button>
+          <button type="button" class="primary" id="taSave">💾 Save</button>
+          <button type="button" class="primary" id="taPrintAll">⎙ Full Set (${monthBills.length || 1})</button>
+          <button type="button" id="taPrint">⎙ PDF</button>
         </div>
         <p class="hint">शब्दात: <b>${esc(c.words)}</b> · Save केल्यावर हा कर्मचारी आपोआप <b>Monthly TA Covering</b> मध्ये जोडला जातो.</p>`;
     } else {
@@ -452,12 +452,9 @@
     }
 
     return `<section class="card noprint">
-      <div class="row" style="justify-content:space-between">
-        <div><h2>FA-02 TA Bill &amp; Monthly Covering</h2><p class="hint">प्रत्येक कर्मचाऱ्याचा वेगळा FA-02 फॉर्म Save करा; महिन्याचे Combined Covering Letter आपोआप तयार होते.</p></div>
-        <div class="seg" role="group">
-          <button type="button" data-tav="form" aria-pressed="${taView === "form"}">1 · Employee FA-02 Form</button>
-          <button type="button" data-tav="covering" aria-pressed="${taView === "covering"}">2 · Monthly Covering (${monthBills.length})</button>
-        </div>
+      <div class="seg" role="group">
+        <button type="button" data-tav="form" aria-pressed="${taView === "form"}">1 · FA-02 Form</button>
+        <button type="button" data-tav="covering" aria-pressed="${taView === "covering"}">2 · Covering (${monthBills.length})</button>
       </div>
       ${panel}
     </section>
