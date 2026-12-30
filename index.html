@@ -153,7 +153,7 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .rsg { display: flex; justify-content: space-between; margin-top: 18pt; } .rsg > div:last-child { text-align: center; }
 .cut { border: 0; border-top: 1px dashed #999; margin: 0 .4in; }
 @page { size: 8.5in 11in; margin: 0; }
-@page land { size: 11in 8.5in; margin: 0; }
+@page land { size: A4 landscape; margin: 5mm 6mm; }
 @media print {
   body { background: #fff; padding: 0; }
   header.top, nav.tabs, main > :not(#printArea):not(.letter-studio), #printArea > :not(.pages), .noprint { display: none !important; }
@@ -161,8 +161,11 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
   #printArea { display: block !important; }
   .pages { display: block; }
   .pagebox { box-shadow: none; width: auto !important; height: auto !important; overflow: visible; break-after: page; }
-  .pagebox.landbox { page: land; }
+  .pagebox:last-child { break-after: auto !important; page-break-after: auto !important; }
+  .pagebox.landbox { page: land; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
   .page { transform: none !important; contain: strict; break-inside: avoid; }
+  .page.landscape, .page.landscape.att-exact { width: 100% !important; max-width: 100% !important; height: auto !important; min-height: 0 !important; contain: none !important; overflow: visible !important; margin: 0 !important; box-shadow: none !important; }
+  .page.landscape .regwrap { width: 100% !important; height: auto !important; padding: 0 !important; }
   .pagebox.skip { display: none; }
 }
 
@@ -327,9 +330,9 @@ body.locked .theme-btn, body.locked aside.sidebar, body.locked .imp-subnav { dis
 .att-exact .ae-ref { display: flex; justify-content: space-between; font-size: 9pt; margin: 2pt 0 4pt; }
 .att-exact .ae-to { font-size: 9.2pt; font-weight: 700; line-height: 1.35; margin-bottom: 4pt; }
 .att-exact .ae-subj { text-align: center; font-size: 9.8pt; font-weight: 700; margin-bottom: 4pt; }
-.att-exact .ae-tbl { width: 100%; border-collapse: collapse; font-size: 8.3pt; color: #000; }
-.att-exact .ae-tbl th, .att-exact .ae-tbl td { border: .75pt solid #000; padding: 3px 3px; text-align: center; vertical-align: middle; line-height: 1.25; }
-.att-exact .ae-tbl th { background: #fff; font-weight: 700; }
+.att-exact .ae-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 9.2pt; color: #000; word-wrap: break-word; overflow-wrap: break-word; }
+.att-exact .ae-tbl th, .att-exact .ae-tbl td { border: .75pt solid #000; padding: 3pt 3pt; text-align: center; vertical-align: middle; line-height: 1.32; overflow: hidden; }
+.att-exact .ae-tbl th { background: #fff; font-weight: 700; word-break: keep-all; overflow-wrap: normal; font-size: 8.4pt; line-height: 1.25; padding: 4pt 2pt; }
 .att-exact .ae-tbl td.nm { text-align: left; padding-left: 5px; }
 .att-exact .ae-cert { font-size: 8.8pt; margin-top: 6pt; }
 .att-exact .ae-sign { text-align: center; font-size: 9.5pt; font-weight: 700; margin-top: 16pt; margin-left: 62%; line-height: 1.35; }
@@ -1282,7 +1285,7 @@ details.form-group[open] summary { margin-bottom: 10px; }
     break-after: page;
     page-break-after: always;
   }
-  .pagebox.landbox { page: land; }
+  .pagebox.landbox { page: land; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
   .pagebox.a4flow { page: a4letter; break-after: page; page-break-after: always; overflow: visible !important; }
   .pagebox.skip { display: none !important; }
   .pagebox:last-child { break-after: auto !important; page-break-after: auto !important; }
@@ -1294,6 +1297,21 @@ details.form-group[open] summary { margin-bottom: 10px; }
     contain: strict;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+  .page.landscape, .page.landscape.att-exact {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    contain: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+  .page.landscape .regwrap {
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
   }
   .page.flowpage {
     width: auto !important;

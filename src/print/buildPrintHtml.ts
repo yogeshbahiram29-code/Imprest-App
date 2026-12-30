@@ -189,9 +189,9 @@ body::before, body::after { display: none !important; content: none !important; 
 .att-exact .ae-ref { display: flex; justify-content: space-between; font-size: 9pt; margin: 2pt 0 4pt; }
 .att-exact .ae-to { font-size: 9.2pt; font-weight: 700; line-height: 1.35; margin-bottom: 4pt; }
 .att-exact .ae-subj { text-align: center; font-size: 9.8pt; font-weight: 700; margin-bottom: 4pt; }
-.att-exact .ae-tbl { width: 100%; border-collapse: collapse; font-size: 8.3pt; color: #000; }
-.att-exact .ae-tbl th, .att-exact .ae-tbl td { border: .75pt solid #000; padding: 3px 3px; text-align: center; vertical-align: middle; line-height: 1.25; }
-.att-exact .ae-tbl th { background: #fff; font-weight: 700; }
+.att-exact .ae-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 9.2pt; color: #000; word-wrap: break-word; overflow-wrap: break-word; }
+.att-exact .ae-tbl th, .att-exact .ae-tbl td { border: .75pt solid #000; padding: 3pt 3pt; text-align: center; vertical-align: middle; line-height: 1.32; overflow: hidden; }
+.att-exact .ae-tbl th { background: #fff; font-weight: 700; word-break: keep-all; overflow-wrap: normal; font-size: 8.4pt; line-height: 1.25; padding: 4pt 2pt; }
 .att-exact .ae-tbl td.nm { text-align: left; padding-left: 5px; }
 .att-exact .ae-cert { font-size: 8.8pt; margin-top: 6pt; }
 .att-exact .ae-sign { text-align: center; font-size: 9.5pt; font-weight: 700; margin-top: 16pt; margin-left: 62%; line-height: 1.35; }
@@ -230,7 +230,7 @@ body::before, body::after { display: none !important; content: none !important; 
   break-after: page;
   page-break-after: always;
 }
-.pagebox.landbox { page: land; }
+.pagebox.landbox { page: land; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
 .pagebox.a4flow { page: a4letter; break-after: page; page-break-after: always; overflow: visible !important; }
 .pagebox.skip { display: none !important; }
 .pagebox:last-child { break-after: auto !important; page-break-after: auto !important; }
@@ -240,12 +240,29 @@ body::before, body::after { display: none !important; content: none !important; 
   border-radius: 0 !important;
   margin: 0 !important;
 }
+.page.landscape, .page.landscape.att-exact {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  contain: none !important;
+  overflow: visible !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+.page.landscape .regwrap {
+  width: 100% !important;
+  height: auto !important;
+  padding: 0 !important;
+}
 .xg, .gst, .chdr, .tit, .tis, .ltbl, .regtbl, .legtbl, .fa-hdr, .fa-tbl, .p2-grid, .ae-tbl, .ext-hdr { display: table !important; }
 .xg tr, .gst tr, .chdr tr, .tit tr, .tis tr, .ltbl tr, .regtbl tr, .legtbl tr, .fa-hdr tr, .fa-tbl tr, .p2-grid tr, .ae-tbl tr, .ext-hdr tr, .ot-exact-body tr { display: table-row !important; }
 .xg td, .xg th, .gst td, .gst th, .chdr td, .chdr th, .tit td, .tit th, .tis td, .tis th, .ltbl td, .ltbl th, .regtbl td, .regtbl th, .legtbl td, .legtbl th, .fa-hdr td, .fa-hdr th, .fa-tbl td, .fa-tbl th, .p2-grid td, .p2-grid th, .ae-tbl td, .ae-tbl th, .ext-hdr td, .ext-hdr th, .ot-exact-body td, .ot-exact-body th { display: table-cell !important; }
 @media print {
   html, body { background: #ffffff !important; background-image: none !important; padding: 0 !important; margin: 0 !important; }
   .page { contain: strict; break-inside: avoid; page-break-inside: avoid; }
+  .page.landscape, .page.landscape.att-exact { width: 100% !important; max-width: 100% !important; height: auto !important; min-height: 0 !important; contain: none !important; overflow: visible !important; margin: 0 !important; box-shadow: none !important; }
+  .page.landscape .regwrap { width: 100% !important; height: auto !important; padding: 0 !important; }
   .page.flowpage { width: auto !important; min-height: 0 !important; height: auto !important; overflow: visible !important; contain: none !important; break-inside: auto !important; page-break-inside: auto !important; background-image: none !important; }
   .page.flowpage .flowbody { padding: 0 !important; }
   .page.flowpage p, .page.flowpage li { orphans: 3; widows: 3; }
@@ -263,7 +280,7 @@ export function buildPageRules(paperSize: PrintPaperSize = 'A4'): string {
   }
   return [
     '@page { size: A4 portrait; margin: 0; }',
-    '@page land { size: A4 landscape; margin: 0; }',
+    '@page land { size: A4 landscape; margin: 5mm 6mm; }',
     '@page a4letter { size: 8.27in 11.69in; margin: 0.55in 0.62in; }',
   ].join('\n');
 }

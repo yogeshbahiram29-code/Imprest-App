@@ -80,7 +80,7 @@ function assertCleanStandaloneHtml(doc: string): void {
   expect(doc).toContain('<meta charset="utf-8">');
   expect(doc).toContain('<meta name="color-scheme" content="light">');
   expect(doc).toContain('@page { size: A4 portrait; margin: 0; }');
-  expect(doc).toContain('@page land { size: A4 landscape; margin: 0; }');
+  expect(doc).toContain('@page land { size: A4 landscape; margin: 5mm 6mm; }');
   expect(doc).toContain('@page a4letter { size: 8.27in 11.69in; margin: 0.55in 0.62in; }');
   expect(doc).toContain('-webkit-print-color-adjust: exact !important;');
   expect(doc).toContain('print-color-adjust: exact !important;');
@@ -101,7 +101,7 @@ function assertCleanStandaloneHtml(doc: string): void {
 describe('Standalone Print HTML Builder', () => {
   it('emits valid A4 and Letter @page rules and exact color preservation', () => {
     expect(buildPageRules('A4')).toContain('@page { size: A4 portrait; margin: 0; }');
-    expect(buildPageRules('A4')).toContain('@page land { size: A4 landscape; margin: 0; }');
+    expect(buildPageRules('A4')).toContain('@page land { size: A4 landscape; margin: 5mm 6mm; }');
     expect(buildPageRules('Letter')).toContain('@page { size: 8.5in 11in; margin: 0; }');
     expect(buildPageRules('Letter')).toContain('@page land { size: 11in 8.5in; margin: 0; }');
     expect(STANDALONE_PRINT_CSS).toContain('#9c1b1b'); // FA-02 maroon
@@ -397,11 +397,137 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
     expect(pluginSrc).toContain('PrintAttributes.Margins.NO_MARGINS');
     expect(mainActivity).toContain('registerPlugin(ImprestPrintPlugin.class);');
 
-    for (const mod of ['app.js', 'office.js', 'shift_attendance.js', 'ta_bill.js', 'ot_bill.js']) {
+    for (const mod of ['app.js', 'office.js', 'ta_bill.js', 'ot_bill.js']) {
       const src = fs.readFileSync(path.join(MODULES_DIR, mod), 'utf8');
       expect(src, `${mod} must route printing through window.ImprestPrint`).toContain(
         'window.ImprestPrint.printCurrent'
       );
     }
+    const saSrc = fs.readFileSync(path.join(MODULES_DIR, 'shift_attendance.js'), 'utf8');
+    expect(saSrc).toContain('window.ImprestNative.printHtml');
+    expect(saSrc).toContain('printLandscape(`Shift_Schedule_${selYM}`)');
+    expect(saSrc).toContain('printLandscape(`${attTab === "staff" ? "Staff_Attendance" : "Outsource_Attendance"}_${selYM}`)');
+  });
+
+  it('matches imprest-v59 attendance layout, Addl. EE/AE sync, manual mode, colors, and auto next-month carry-forward', () => {
+    const s = loadScripts(['shift_attendance.js']);
+    const SA = s.ShiftAttendance as {
+      viewShift: (state: Record<string, unknown>) => string;
+      viewAttendance: (state: Record<string, unknown>) => string;
+      fillEmployeeShift: (r: Record<string, unknown>, info: Record<string, unknown>) => void;
+      daysInYM: (ym: string) => Record<string, unknown>;
+      findMatchingShiftRow: (
+        attRow: Record<string, unknown>,
+        allSh: Array<Record<string, unknown>>,
+        staffList: Array<Record<string, unknown>>
+      ) => Record<string, unknown> | null;
+      autoCarryForwardMonth: (state: Record<string, unknown>, targetYM: string) => boolean;
+    };
+
+    // 1. Blank ghost rows filtered out & 14 rows fit on 1 page with dynamic row height 23.5pt
+    const rows14 = Array.from({ length: 14 }, (_, i) => ({
+      name: `कर्मचारी ${i + 1}`,
+      sap: String(1000 + i),
+      post: 'तंत्रज्ञ-१',
+      uni: i === 0 ? 'होय' : 'नाही',
+    }));
+    const ghostRows = [
+      ...rows14,
+      { name: '   ', sap: '', post: '' },
+      { name: '', sap: '  ', post: '' },
+    ];
+    const attHtml = SA.viewAttendance({
+      bill: [],
+      settings: {},
+      office: {
+        staff: [],
+        shifts: {},
+        staffAtt: { '2026-12': ghostRows },
+      },
+    });
+    const attArea = extractPrintArea(attHtml);
+    const pageBoxes = attArea.match(/class="pagebox landbox" data-group="att"/g) || [];
+    expect(pageBoxes.length).toBe(1);
+    expect(attArea).toContain('height:23.5pt');
+    expect(attArea).toContain('width:11.69in;height:8.22in');
+    expect(attArea).toContain('अतिरिक्त कार्यकारी अभियंता');
+    expect(attArea).toContain('width:2.8%');
+    expect(attArea).toContain('width:12.5%');
+    expect(attArea).toContain('width:11.5%');
+    expect(attHtml).toContain('sticky-col-wrap');
+    expect(attHtml).toContain('class="sticky-col"');
+    expect(attHtml).toContain('border-left:4px solid');
+
+    // 2. Addl. EE / AE tab label + Manual option + colored sticky column + honorific-insensitive Marathi/English Staff Master cross-ref
+    const shHtml = SA.viewShift({
+      bill: [],
+      settings: {},
+      office: {
+        staff: [],
+        shifts: {
+          '2026-12': {
+            Technician: [{ name: 'Tech One', category: 'Regular', offDay: 'SUN', startShift: 'A', pattern: 'manual', shift: {}, leave: {}, ot: {} }],
+            'Vidyut Sahayak': [],
+            'Assistant Engineer': [],
+          },
+        },
+      },
+    });
+    expect(shHtml).toContain('Addl. EE / AE');
+    expect(shHtml).toContain('data-shg="Assistant Engineer"');
+    expect(shHtml).toContain('value="manual"');
+    expect(shHtml).toContain('border-left:4px solid');
+    expect(shHtml).toContain('class="sticky-col"');
+
+    const staffList = [
+      { id: 's1', name: 'Mr. Yogesh Bahiram (AEE)', nameMarathi: 'श्री. योगेश बहिराम', sapId: '14681' },
+    ];
+    const allSh = [{ staffId: '', name: 'Yogesh Bahiram', shift: {}, leave: {} }];
+    expect(
+      SA.findMatchingShiftRow({ name: 'श्री. योगेश बहिराम', sap: '14681' }, allSh, staffList)
+    ).toBe(allSh[0]);
+    expect(
+      SA.findMatchingShiftRow({ name: 'सौ. योगेश बहिराम', sap: '' }, allSh, staffList)
+    ).toBe(allSh[0]);
+
+    // 3. Manual mode does not overwrite existing shifts
+    const manualRow = { pattern: 'manual', startShift: 'A', offDay: 'SUN', shift: { 1: 'B', 2: 'C' } };
+    SA.fillEmployeeShift(manualRow, SA.daysInYM('2026-12'));
+    expect(manualRow.shift).toEqual({ 1: 'B', 2: 'C' });
+
+    // 4. Auto next-month shift carry-forward continues A -> C -> B when ending on O
+    const state = {
+      office: {
+        staff: [],
+        shifts: {
+          '2026-11': {
+            Technician: [
+              { staffId: 't1', name: 'Tech 1', pattern: 'rot', offDay: 'MON', startShift: 'A', shift: { 29: 'A', 30: 'O' } },
+              { staffId: 't2', name: 'Tech 2', pattern: 'manual', offDay: 'SUN', startShift: 'C', shift: { 30: 'C' } },
+            ],
+            'Vidyut Sahayak': [],
+            'Assistant Engineer': [],
+          },
+        },
+      },
+    };
+    expect(SA.autoCarryForwardMonth(state, '2026-12')).toBe(true);
+    const decTech = (state.office.shifts as Record<string, { Technician: Array<Record<string, unknown>> }>)['2026-12'].Technician;
+    expect(decTech.length).toBe(2);
+    expect(decTech[0].startShift).toBe('C'); // A + trailing O -> C
+    expect(decTech[1].pattern).toBe('rot');
+    expect(decTech[1].startShift).toBe('C');
+    // Calling again on non-empty month returns false
+    expect(SA.autoCarryForwardMonth(state, '2026-12')).toBe(false);
+
+    // 5. v59 CSS rules present in index.html and STANDALONE_PRINT_CSS
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    for (const css of [indexHtml, STANDALONE_PRINT_CSS]) {
+      expect(css).toContain('table-layout: fixed;');
+      expect(css).toContain('word-break: keep-all;');
+      expect(css).toContain('.page.landscape, .page.landscape.att-exact');
+      expect(css).toContain('.page.landscape .regwrap');
+    }
+    expect(indexHtml).toContain('@page land { size: A4 landscape; margin: 5mm 6mm; }');
   });
 });
