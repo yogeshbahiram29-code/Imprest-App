@@ -436,13 +436,15 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
       { name: '   ', sap: '', post: '' },
       { name: '', sap: '  ', post: '' },
     ];
+    const now = new Date();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const attHtml = SA.viewAttendance({
       bill: [],
       settings: {},
       office: {
         staff: [],
         shifts: {},
-        staffAtt: { '2026-12': ghostRows },
+        staffAtt: { [curMonth]: ghostRows },
       },
     });
     const attArea = extractPrintArea(attHtml);
@@ -465,7 +467,7 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
       office: {
         staff: [],
         shifts: {
-          '2026-12': {
+          [curMonth]: {
             Technician: [{ name: 'Tech One', category: 'Regular', offDay: 'SUN', startShift: 'A', pattern: 'manual', shift: {}, leave: {}, ot: {} }],
             'Vidyut Sahayak': [],
             'Assistant Engineer': [],
@@ -529,5 +531,168 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
       expect(css).toContain('.page.landscape .regwrap');
     }
     expect(indexHtml).toContain('@page land { size: A4 landscape; margin: 5mm 6mm; }');
+  });
+
+  it('carries forward all 3 shift groups on partial months, rotates manual month-end edits, and auto-fills from Staff Master', () => {
+    const s = loadScripts(['shift_attendance.js']);
+    const SA = s.ShiftAttendance as {
+      daysInYM: (ym: string) => Record<string, unknown>;
+      carryForwardMissing: (state: Record<string, unknown>, targetYM: string) => number;
+      autoCarryForwardMonth: (state: Record<string, unknown>, targetYM: string) => boolean;
+      computeNextStartShift: (prevRow: Record<string, unknown>, prevInfo: Record<string, unknown>) => string;
+      autoFillAllGroups: (state: Record<string, unknown>, targetYM: string) => { carried: number; fromMaster: number; totalRows: number };
+    };
+
+    const nov = SA.daysInYM('2026-11');
+    const dec = SA.daysInYM('2026-12');
+
+    // Manual month-end shift continuation rules
+    expect(SA.computeNextStartShift({ pattern: 'rot', startShift: 'A', shift: { 29: 'A', 30: 'O' } }, nov)).toBe('C');
+    expect(SA.computeNextStartShift({ pattern: 'rot', startShift: 'C', shift: { 29: 'C', 30: 'O' } }, nov)).toBe('B');
+    expect(SA.computeNextStartShift({ pattern: 'rot', startShift: 'B', shift: { 29: 'B', 30: 'O' } }, nov)).toBe('A');
+    expect(SA.computeNextStartShift({ pattern: 'manual', startShift: 'A', shift: { 30: 'B', 31: 'B' } }, dec)).toBe('B');
+    expect(SA.computeNextStartShift({ pattern: 'manual', startShift: 'G', shift: { 30: 'G', 31: 'G' } }, dec)).toBe('G');
+    expect(SA.computeNextStartShift({ pattern: 'gen', startShift: 'G', shift: { 30: 'G', 31: 'A' } }, dec)).toBe('A');
+
+    // Partial target month: 1 Tech already exists in 2027-01, VS & Addl. EE/AE empty
+    const state: {
+      office: {
+        staff: Array<Record<string, unknown>>;
+        shifts: Record<string, Record<string, Array<Record<string, unknown>>>>;
+      };
+    } = {
+      office: {
+        staff: [
+          { id: 'vs1', name: 'VS Master One', designation: 'Vidyut Sahayak', category: 'Regular', active: true },
+        ],
+        shifts: {
+          '2026-12': {
+            Technician: [
+              { staffId: 't1', name: 'Tech Existing', category: 'Regular', offDay: 'SUN', startShift: 'A', pattern: 'rot', shift: { 30: 'A', 31: 'A' } },
+              { staffId: 't2', name: 'Tech Missing', category: 'Regular', offDay: 'MON', startShift: 'A', pattern: 'manual', shift: { 30: 'C', 31: 'O' } },
+              { staffId: 't3', name: 'Tech General', category: 'Regular', offDay: 'SUN', startShift: 'G', pattern: 'manual', shift: { 30: 'G', 31: 'G' } },
+            ],
+            'Vidyut Sahayak': [
+              { staffId: 'vs1', name: 'VS One', category: 'Regular', offDay: 'TUE', startShift: 'B', pattern: 'gen', shift: { 30: 'G', 31: 'A' } },
+            ],
+            'Assistant Engineer': [
+              { staffId: 'ae1', name: 'AEE Walchandnagar', category: 'Regular', offDay: 'SUN', startShift: 'G', pattern: 'gen', shift: { 30: 'G', 31: 'G' } },
+            ],
+          },
+          '2027-01': {
+            Technician: [
+              { staffId: 't1', name: 'Tech Existing', category: 'Regular', offDay: 'SUN', startShift: 'C', pattern: 'rot', shift: {} },
+            ],
+            'Vidyut Sahayak': [],
+            'Assistant Engineer': [],
+          },
+        },
+      },
+    };
+
+    const added = SA.carryForwardMissing(state, '2027-01');
+    expect(added).toBe(4); // t2, t3, vs1, ae1 (t1 not duplicated)
+    const jan = state.office.shifts['2027-01'];
+    expect(jan.Technician.length).toBe(3);
+    expect(jan.Technician[0].staffId).toBe('t1');
+    expect(jan.Technician[0].startShift).toBe('C'); // existing row preserved
+    const t2 = jan.Technician.find((r) => r.staffId === 't2')!;
+    expect(t2.pattern).toBe('rot');
+    expect(t2.startShift).toBe('B'); // manual ending C + O -> B
+    const t3 = jan.Technician.find((r) => r.staffId === 't3')!;
+    expect(t3.pattern).toBe('gen'); // purely G manual stays gen (never wrongly turned into A)
+    expect(t3.startShift).toBe('G');
+    expect(jan['Vidyut Sahayak'].length).toBe(1);
+    expect(jan['Vidyut Sahayak'][0].pattern).toBe('rot'); // gen manually edited to A rotates
+    expect(jan['Vidyut Sahayak'][0].startShift).toBe('A');
+    expect(jan['Assistant Engineer'].length).toBe(1);
+    expect(jan['Assistant Engineer'][0].pattern).toBe('gen');
+    expect(SA.autoCarryForwardMonth(state, '2027-01')).toBe(false); // idempotent
+
+    // autoFillAllGroups loads from Staff Master when no previous month exists
+    const freshState: {
+      office: {
+        staff: Array<Record<string, unknown>>;
+        shifts: Record<string, Record<string, Array<Record<string, unknown>>>>;
+      };
+    } = {
+      office: {
+        staff: [
+          { id: 'm1', name: 'R. K. Patil', designation: 'Technician', active: true },
+          { id: 'm2', name: 'S. M. Deshmukh', designation: 'Vidyut Sahayak', active: true },
+          { id: 'm3', name: 'Y. V. Bahiram', designation: 'Addl. Executive Engineer', active: true },
+        ],
+        shifts: {},
+      },
+    };
+    const res = SA.autoFillAllGroups(freshState, '2026-08');
+    expect(res.carried).toBe(0);
+    expect(res.fromMaster).toBe(3);
+    expect(freshState.office.shifts['2026-08'].Technician.length).toBe(1);
+    expect(freshState.office.shifts['2026-08']['Vidyut Sahayak'].length).toBe(1);
+    expect(freshState.office.shifts['2026-08']['Assistant Engineer'].length).toBe(1);
+  });
+
+  it('renders mobile stacked TA journey cards with live bindings while keeping FA-02 calculations and print HTML unchanged', () => {
+    const s = loadScripts(['logos.js', 'ta_bill.js']);
+    const logos = (s.MSETCL_LOGOS || {}) as Record<string, string>;
+    const TA = s.TABill as {
+      viewTA: (state: Record<string, unknown>, logos: Record<string, string>) => string;
+      calcTA: (d: Record<string, unknown>) => {
+        totFare: number;
+        totKm: number;
+        totDA: number;
+        totAct: number;
+        grand: number;
+        net: number;
+        words: string;
+        calcRows: Array<{ rowTot: number; daAmt: number; kmAmt: number }>;
+      };
+      rupeesMarathi: (amount: number) => string;
+    };
+
+    const bill = {
+      empName: 'श्री. टेस्ट कर्मचारी',
+      post: 'तंत्रज्ञ-१',
+      daRate: 300,
+      advance: 50,
+      rows: [
+        { depPlace: 'वा.नगर', depDate: '08.11.2026', depTime: '07:00', arrPlace: 'जेजुरी', arrDate: '08.11.2026', arrTime: '10:00', mode: 'ST Bus', km: 65, kmRate: 2, fareAmt: 150, actAmt: 20, daDays: 1, purpose: 'तपासणी' },
+      ],
+    };
+    const calc = TA.calcTA(bill);
+    expect(calc.totKm).toBe(130);
+    expect(calc.totDA).toBe(300);
+    expect(calc.totFare).toBe(150);
+    expect(calc.totAct).toBe(20);
+    expect(calc.grand).toBe(600);
+    expect(calc.net).toBe(550);
+    expect(calc.calcRows[0].rowTot).toBe(600);
+    expect(calc.calcRows[0].daAmt).toBe(300);
+    expect(calc.words).toContain('पाचशे पन्नास');
+    expect(TA.rupeesMarathi(470)).toContain('चारशे सत्तर');
+
+    const html = TA.viewTA({ bill: [], settings: {}, office: { taBills: [bill] } }, logos);
+    // Mobile stacked cards + live update hooks present outside #printArea
+    const editorPart = html.split('<section class="print-area"')[0];
+    expect(editorPart).toContain('ta-mob-list');
+    expect(editorPart).toContain('ta-jcard');
+    expect(editorPart).toContain('प्रवास फेरी #1');
+    expect(editorPart).toContain('निर्गमन');
+    expect(editorPart).toContain('आगमन');
+    expect(editorPart).toContain('प्रवास व भत्ता');
+    expect(editorPart).toContain('data-tar-tot="0"');
+    expect(editorPart).toContain('data-tar-daamt="0"');
+    expect(editorPart).toContain('id="taKpiNet"');
+    expect(editorPart).toContain('id="taWords"');
+    expect(editorPart).toContain('ta-desk-wrap');
+
+    // FA-02 Print area completely untouched by mobile card markup
+    const taArea = extractPrintArea(html);
+    expect(taArea).not.toContain('ta-mob-list');
+    expect(taArea).not.toContain('ta-jcard');
+    expect(taArea).toContain('fa02');
+    expect(taArea).toContain('fa-tbl');
+    expect(taArea).toContain('p2-grid');
   });
 });

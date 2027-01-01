@@ -367,10 +367,10 @@
       printHtml = `<div class="pagebox landbox" data-group="ta">${renderPage1(ta, c)}</div>
         <div class="pagebox" data-group="ta">${renderPage2(ta, c)}</div>`;
       panel = `<div class="kpis">
-          <div class="kpi"><span>कि.मी. भत्ता</span><b>₹${c.totKm.toFixed(2)}</b></div>
-          <div class="kpi"><span>दैनिक भत्ता (DA)</span><b>₹${c.totDA.toFixed(2)}</b></div>
-          <div class="kpi"><span>भाडे + प्रत्यक्ष खर्च</span><b>₹${(c.totFare + c.totAct).toFixed(2)}</b></div>
-          <div class="kpi"><span>एकूण देय रक्कम</span><b>₹${c.net.toFixed(2)}</b></div>
+          <div class="kpi"><span>कि.मी. भत्ता</span><b id="taKpiKm">₹${c.totKm.toFixed(2)}</b></div>
+          <div class="kpi"><span>दैनिक भत्ता (DA)</span><b id="taKpiDA">₹${c.totDA.toFixed(2)}</b></div>
+          <div class="kpi"><span>भाडे + प्रत्यक्ष खर्च</span><b id="taKpiFare">₹${(c.totFare + c.totAct).toFixed(2)}</b></div>
+          <div class="kpi"><span>एकूण देय रक्कम</span><b id="taKpiNet">₹${c.net.toFixed(2)}</b></div>
         </div>
         <details class="form-group" open><summary>👤 Employee &amp; Pay Details</summary>
         <div class="grid">
@@ -392,17 +392,58 @@
           <label>दैनिक भत्ता दर (₹/दिवस)<input type="number" data-ta="daRate" value="${esc(ta.daRate)}"></label>
           <label>आगाऊ रक्कम / Advance (₹)<input type="number" data-ta="advance" value="${esc(ta.advance)}"></label>
         </div></details>
-        <div class="sticky-col-wrap">
+        <div class="ta-mob-list" aria-label="Journey Entries">
+          ${ta.rows.map((r, i) => `<article class="ta-jcard" data-tacard="${i}">
+            <div class="ta-jc-head">
+              <span class="ta-jc-title"><span class="ta-jc-badge">प्रवास फेरी #${i + 1}</span></span>
+              <span class="ta-jc-right">
+                <span class="ta-jc-tot" data-tar-tot="${i}">₹${c.calcRows[i].rowTot.toFixed(2)}</span>
+                <button type="button" class="danger ta-jc-del" data-tadel="${i}" aria-label="Delete journey ${i + 1}">✕</button>
+              </span>
+            </div>
+            <div class="ta-jc-block">
+              <div class="ta-jc-blbl"><span>↑ निर्गमन (Departure)</span></div>
+              <label>निर्गमन ठिकाण<input data-tar="${i}:depPlace" value="${esc(r.depPlace)}" placeholder="वा.नगर"></label>
+              <div class="ta-jc-2col">
+                <label>निर्गमन तारीख<input data-tar="${i}:depDate" value="${esc(r.depDate)}" placeholder="DD.MM.YYYY" inputmode="decimal"></label>
+                <label>निर्गमन वेळ<input data-tar="${i}:depTime" value="${esc(r.depTime)}" placeholder="HH:MM" inputmode="decimal"></label>
+              </div>
+            </div>
+            <div class="ta-jc-block">
+              <div class="ta-jc-blbl arr"><span>↓ आगमन (Arrival)</span></div>
+              <label>आगमन ठिकाण<input data-tar="${i}:arrPlace" value="${esc(r.arrPlace)}" placeholder="जेजुरी"></label>
+              <div class="ta-jc-2col">
+                <label>आगमन तारीख<input data-tar="${i}:arrDate" value="${esc(r.arrDate)}" placeholder="DD.MM.YYYY" inputmode="decimal"></label>
+                <label>आगमन वेळ<input data-tar="${i}:arrTime" value="${esc(r.arrTime)}" placeholder="HH:MM" inputmode="decimal"></label>
+              </div>
+            </div>
+            <div class="ta-jc-block">
+              <div class="ta-jc-blbl exp"><span>₹ प्रवास व भत्ता (Mode, KM, Fare &amp; DA)</span></div>
+              <div class="ta-jc-2col">
+                <label>प्रवास प्रकार (Mode)<input data-tar="${i}:mode" value="${esc(r.mode)}" placeholder="सडक / रेल्वे"></label>
+                <label>वाहन (Vehicle)<input data-tar="${i}:veh" value="${esc(r.veh)}" placeholder="दुचाकी / बस"></label>
+                <label>कि.मी. (KM)<input type="number" step="any" inputmode="decimal" data-tar="${i}:km" value="${esc(r.km)}" placeholder="0"></label>
+                <label>दर (₹/KM)<input type="number" step="any" inputmode="decimal" data-tar="${i}:kmRate" value="${esc(r.kmRate)}" placeholder="3.5"></label>
+                <label>प्रवास खर्च / भाडे (₹)<input type="number" step="any" inputmode="decimal" data-tar="${i}:fareAmt" value="${esc(r.fareAmt)}" placeholder="0"></label>
+                <label>प्रत्यक्ष खर्च (₹)<input type="number" step="any" inputmode="decimal" data-tar="${i}:actAmt" value="${esc(r.actAmt)}" placeholder="0"></label>
+                <label>दैनिक भत्ता दिवस (DA Days)<input type="number" step="any" inputmode="decimal" data-tar="${i}:daDays" value="${esc(r.daDays)}" placeholder="0"></label>
+                <label>दैनिक भत्ता / DA (₹)<span class="ta-da-readout" data-tar-daamt="${i}">₹${c.calcRows[i].daAmt.toFixed(2)}</span></label>
+              </div>
+              <label>प्रवासाचे कारण (Purpose)<input data-tar="${i}:purpose" value="${esc(r.purpose)}" placeholder="प्रवासाचे प्रयोजन / कारण"></label>
+            </div>
+          </article>`).join("")}
+        </div>
+        <div class="sticky-col-wrap ta-desk-wrap">
           <table class="edtbl">
-            <thead><tr><th>निर्गमन (ठिकाण / ता. / वेळ)</th><th>आगमन (ठिकाण / ता. / वेळ)</th><th>वाहन / कि.मी. / दर</th><th>DA दिवस</th><th>भाडे / खर्च</th><th>प्रयोजन</th><th>एकूण</th><th></th></tr></thead>
+            <thead><tr><th>निर्गमन (ठिकाण / ता. / वेळ)</th><th>आगमन (ठिकाण / ता. / वेळ)</th><th>प्रकार / वाहन / कि.मी. / दर</th><th>DA दिवस</th><th>भाडे / खर्च</th><th>प्रयोजन</th><th>एकूण</th><th></th></tr></thead>
             <tbody>${ta.rows.map((r, i) => `<tr>
               <td class="sticky-col"><input data-tar="${i}:depPlace" value="${esc(r.depPlace)}" placeholder="ठिकाण" style="width:74px;padding:4px"><input data-tar="${i}:depDate" value="${esc(r.depDate)}" placeholder="तारीख" style="width:78px;padding:4px"><input data-tar="${i}:depTime" value="${esc(r.depTime)}" placeholder="वेळ" style="width:50px;padding:4px"></td>
               <td><input data-tar="${i}:arrPlace" value="${esc(r.arrPlace)}" placeholder="ठिकाण" style="width:74px;padding:4px"><input data-tar="${i}:arrDate" value="${esc(r.arrDate)}" placeholder="तारीख" style="width:78px;padding:4px"><input data-tar="${i}:arrTime" value="${esc(r.arrTime)}" placeholder="वेळ" style="width:50px;padding:4px"></td>
-              <td><input data-tar="${i}:veh" value="${esc(r.veh)}" placeholder="दुचाकी" style="width:60px;padding:4px"><input data-tar="${i}:km" value="${esc(r.km)}" placeholder="Km" style="width:44px;padding:4px"><input data-tar="${i}:kmRate" value="${esc(r.kmRate)}" placeholder="दर" style="width:40px;padding:4px"></td>
+              <td><input data-tar="${i}:mode" value="${esc(r.mode)}" placeholder="सडक" style="width:50px;padding:4px"><input data-tar="${i}:veh" value="${esc(r.veh)}" placeholder="दुचाकी" style="width:60px;padding:4px"><input data-tar="${i}:km" value="${esc(r.km)}" placeholder="Km" style="width:44px;padding:4px"><input data-tar="${i}:kmRate" value="${esc(r.kmRate)}" placeholder="दर" style="width:40px;padding:4px"></td>
               <td><input data-tar="${i}:daDays" value="${esc(r.daDays)}" placeholder="दिवस" style="width:44px;padding:4px;text-align:center"></td>
               <td><input data-tar="${i}:fareAmt" value="${esc(r.fareAmt)}" placeholder="भाडे" style="width:52px;padding:4px"><input data-tar="${i}:actAmt" value="${esc(r.actAmt)}" placeholder="खर्च" style="width:52px;padding:4px"></td>
               <td><input data-tar="${i}:purpose" value="${esc(r.purpose)}" placeholder="प्रयोजन" style="min-width:120px;padding:4px"></td>
-              <td><b class="tab-num">₹${c.calcRows[i].rowTot}</b></td>
+              <td><b class="tab-num" data-tar-tot="${i}">₹${c.calcRows[i].rowTot.toFixed(2)}</b></td>
               <td><button type="button" class="danger" data-tadel="${i}" style="padding:3px 7px">✕</button></td>
             </tr>`).join("")}</tbody>
           </table>
@@ -425,7 +466,7 @@
           <button type="button" class="primary" id="taPrintAll">⎙ Full Set (${monthBills.length || 1})</button>
           <button type="button" id="taPrint">⎙ PDF</button>
         </div>
-        <p class="hint">शब्दात: <b>${esc(c.words)}</b> · Save केल्यावर हा कर्मचारी आपोआप <b>Monthly TA Covering</b> मध्ये जोडला जातो.</p>`;
+        <p class="hint">शब्दात: <b id="taWords">${esc(c.words)}</b> · Save केल्यावर हा कर्मचारी आपोआप <b>Monthly TA Covering</b> मध्ये जोडला जातो.</p>`;
     } else {
       const covHtml = `<div class="pagebox" data-group="tacov">${renderTACovering(covMonth, monthBills, logos)}</div>`;
       const allFormsHtml = covMode === "full" ? monthBills.map(b => {
@@ -493,14 +534,52 @@
       }
       ctx.show("ta");
     });
-    document.querySelectorAll("[data-ta]").forEach(inp => inp.addEventListener("change", () => {
-      ta[inp.dataset.ta] = inp.value;
-      if (inp.dataset.ta === "covMonth") covMonth = inp.value;
-      ctx.show("ta");
-    }));
-    document.querySelectorAll("[data-tar]").forEach(inp => inp.addEventListener("change", () => {
-      const [i, k] = inp.dataset.tar.split(":"); ta.rows[Number(i)][k] = inp.value; ctx.show("ta");
-    }));
+    const refreshTALive = () => {
+      const c = calcTA(ta);
+      const setTxt = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
+      setTxt("#taKpiKm", `₹${c.totKm.toFixed(2)}`);
+      setTxt("#taKpiDA", `₹${c.totDA.toFixed(2)}`);
+      setTxt("#taKpiFare", `₹${(c.totFare + c.totAct).toFixed(2)}`);
+      setTxt("#taKpiNet", `₹${c.net.toFixed(2)}`);
+      setTxt("#taWords", c.words);
+      c.calcRows.forEach((cr, idx) => {
+        document.querySelectorAll(`[data-tar-tot="${idx}"]`).forEach(el => { el.textContent = `₹${cr.rowTot.toFixed(2)}`; });
+        document.querySelectorAll(`[data-tar-daamt="${idx}"]`).forEach(el => { el.textContent = `₹${cr.daAmt.toFixed(2)}`; });
+      });
+      if (taView === "form") {
+        const pagesEl = document.querySelector("#printArea .pages");
+        if (pagesEl) {
+          pagesEl.innerHTML = `<div class="pagebox landbox" data-group="ta">${renderPage1(ta, c)}</div><div class="pagebox" data-group="ta">${renderPage2(ta, c)}</div>`;
+          ctx.fitPages();
+        }
+      }
+    };
+    document.querySelectorAll("[data-ta]").forEach(inp => {
+      inp.addEventListener("input", () => {
+        ta[inp.dataset.ta] = inp.value;
+        if (inp.dataset.ta === "covMonth") covMonth = inp.value;
+        refreshTALive();
+      });
+      inp.addEventListener("change", () => {
+        ta[inp.dataset.ta] = inp.value;
+        if (inp.dataset.ta === "covMonth") covMonth = inp.value;
+        refreshTALive();
+      });
+    });
+    document.querySelectorAll("[data-tar]").forEach(inp => {
+      const handleRowInput = () => {
+        const key = inp.dataset.tar;
+        const [i, k] = key.split(":");
+        ta.rows[Number(i)][k] = inp.value;
+        // Keep paired mobile card / desktop table input synchronized
+        document.querySelectorAll(`[data-tar="${key}"]`).forEach(other => {
+          if (other !== inp && other.value !== inp.value) other.value = inp.value;
+        });
+        refreshTALive();
+      };
+      inp.addEventListener("input", handleRowInput);
+      inp.addEventListener("change", handleRowInput);
+    });
     document.querySelectorAll("[data-tadel]").forEach(b => b.addEventListener("click", () => {
       ta.rows.splice(Number(b.dataset.tadel), 1);
       if (!ta.rows.length) ta.rows.push({ depPlace: "", depDate: "", depTime: "", arrPlace: "", arrDate: "", arrTime: "", mode: "सडक", cls: "", fareQty: "", fareAmt: "", veh: "दुचाकी", km: "", kmRate: 3.5, daDays: "", actDesc: "", actAmt: "", purpose: "", remark: "" });
