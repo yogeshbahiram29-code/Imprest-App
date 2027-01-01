@@ -695,4 +695,112 @@ describe('CSS Print Isolation & Native ImprestPrintPlugin Wiring', () => {
     expect(taArea).toContain('fa-tbl');
     expect(taArea).toContain('p2-grid');
   });
+
+  it('auto-builds the current month on viewShift open, steps across skipped months, and propagates manual edits to all upcoming months while preserving leave/OT', () => {
+    const s = loadScripts(['shift_attendance.js']);
+    const SA = s.ShiftAttendance as {
+      viewShift: (state: Record<string, unknown>) => string;
+      addMonths: (ym: string, delta: number) => string;
+      stepRowToMonth: (srcRow: Record<string, unknown>, srcYM: string, targetYM: string) => Record<string, unknown>;
+      carryForwardMissing: (state: Record<string, unknown>, targetYM: string, opts?: { includeRemoved?: boolean }) => number;
+      propagateEmployeeForward: (state: Record<string, unknown>, group: string, fromYM: string, empRow: Record<string, unknown>) => number;
+      autoFillAllGroups: (state: Record<string, unknown>, targetYM: string) => { carried: number; fromMaster: number; total: number; futureUpdated: number };
+      fillEmployeeShift: (r: Record<string, unknown>, info: Record<string, unknown>) => void;
+      daysInYM: (ym: string) => Record<string, unknown>;
+    };
+
+    const now = new Date();
+    const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevMonth = SA.addMonths(curMonth, -1);
+    const next1 = SA.addMonths(curMonth, 1);
+    const next2 = SA.addMonths(curMonth, 2);
+
+    // 1. Opening viewShift on a brand-new current month (e.g. Jan 2027) immediately auto-populates all 3 groups from previous month
+    const state: {
+      bill: unknown[];
+      settings: Record<string, unknown>;
+      office: {
+        staff: Array<Record<string, unknown>>;
+        shifts: Record<string, Record<string, unknown>>;
+      };
+    } = {
+      bill: [],
+      settings: {},
+      office: {
+        staff: [],
+        shifts: {
+          [prevMonth]: {
+            Technician: [
+              { staffId: 't1', name: 'S. R. Kulkarni', category: 'Regular', offDay: 'SAT', startShift: 'A', pattern: 'rot', shift: {}, leave: {}, ot: {} },
+            ],
+            'Vidyut Sahayak': [
+              { staffId: 'v1', name: 'V. M. Pawar', category: 'Regular', offDay: 'TUE', startShift: 'C', pattern: 'rot', shift: {}, leave: {}, ot: {} },
+            ],
+            'Assistant Engineer': [
+              { staffId: 'a1', name: 'Y. V. Bahiram', category: 'Regular', offDay: 'SUN', startShift: 'G', pattern: 'gen', shift: {}, leave: {}, ot: {} },
+            ],
+          },
+        },
+      },
+    };
+    const prevSh = state.office.shifts[prevMonth] as Record<string, Array<Record<string, unknown>>>;
+    const prevInfo = SA.daysInYM(prevMonth);
+    SA.fillEmployeeShift(prevSh.Technician[0], prevInfo);
+    SA.fillEmployeeShift(prevSh['Vidyut Sahayak'][0], prevInfo);
+    SA.fillEmployeeShift(prevSh['Assistant Engineer'][0], prevInfo);
+
+    const html = SA.viewShift(state);
+    expect(html).toContain('Tech (1)');
+    expect(html).toContain('VS (1)');
+    expect(html).toContain('Addl. EE / AE (1)');
+    expect(html).toContain('S. R. Kulkarni');
+
+    // 2. Multi-month gap stepping (e.g. 3 months ahead) matches iterative month-by-month rotation
+    const m0 = SA.addMonths(curMonth, -3);
+    const baseRow = { staffId: 'g1', name: 'Gap Tech', category: 'Regular', offDay: 'SUN', startShift: 'A', pattern: 'rot', shift: {}, leave: {}, ot: {} };
+    SA.fillEmployeeShift(baseRow, SA.daysInYM(m0));
+    const stepped = SA.stepRowToMonth(baseRow, m0, curMonth);
+    expect(stepped.name).toBe('Gap Tech');
+    expect(Object.keys((stepped.shift || {}) as Record<string, unknown>).length).toBeGreaterThanOrEqual(28);
+
+    // 3. Manual change in curMonth propagates into next1 & next2 while preserving existing leave & OT
+    SA.carryForwardMissing(state, next1);
+    SA.carryForwardMissing(state, next2);
+    const curTech = (state.office.shifts[curMonth].Technician as Array<Record<string, unknown>>)[0];
+    const n1Tech = (state.office.shifts[next1].Technician as Array<Record<string, unknown>>)[0];
+    const n2Tech = (state.office.shifts[next2].Technician as Array<Record<string, unknown>>)[0];
+    n1Tech.leave = { 5: 'CL' };
+    n1Tech.ot = { 7: '4' };
+    n2Tech.leave = { 2: 'EL' };
+
+    // Change offDay & manually set last day of curMonth to C
+    curTech.offDay = 'MON';
+    const curInfo = SA.daysInYM(curMonth) as { n: number };
+    SA.fillEmployeeShift(curTech, curInfo);
+    (curTech.shift as Record<number, string>)[curInfo.n] = 'C';
+    const updatedCount = SA.propagateEmployeeForward(state, 'Technician', curMonth, curTech);
+    expect(updatedCount).toBe(2);
+
+    const n1After = (state.office.shifts[next1].Technician as Array<Record<string, unknown>>)[0];
+    const n2After = (state.office.shifts[next2].Technician as Array<Record<string, unknown>>)[0];
+    expect(n1After.offDay).toBe('MON');
+    expect(n1After.startShift).toBe('C'); // continues manual end-of-month edit C
+    expect(n1After.leave).toEqual({ 5: 'CL' }); // leave preserved!
+    expect(n1After.ot).toEqual({ 7: '4' }); // OT preserved!
+    expect(n2After.offDay).toBe('MON');
+    expect(n2After.leave).toEqual({ 2: 'EL' }); // leave preserved!
+
+    // 4. autoFillAllGroups preserves existing manual cell edit on curMonth
+    const res = SA.autoFillAllGroups(state, curMonth);
+    expect(res.total).toBe(3);
+    expect((curTech.shift as Record<number, string>)[curInfo.n]).toBe('C');
+
+    // 5. Explicit removal (_removed) is respected by carryForwardMissing and restored by autoFillAllGroups
+    (state.office.shifts[next1] as Record<string, unknown>)._removed = ['id:t1'];
+    (state.office.shifts[next1].Technician as Array<Record<string, unknown>>).splice(0, 1);
+    expect(SA.carryForwardMissing(state, next1)).toBe(0);
+    expect((state.office.shifts[next1].Technician as Array<Record<string, unknown>>).length).toBe(0);
+    SA.autoFillAllGroups(state, next1);
+    expect((state.office.shifts[next1].Technician as Array<Record<string, unknown>>).length).toBe(1);
+  });
 });

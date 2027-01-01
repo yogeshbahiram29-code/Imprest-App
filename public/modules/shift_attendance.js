@@ -239,17 +239,61 @@
     return nr;
   }
 
+  function addMonths(ym, delta) {
+    const [y, m] = String(ym).split("-").map(Number);
+    const idx = y * 12 + (m - 1) + delta;
+    return Math.floor(idx / 12) + "-" + String((idx % 12) + 1).padStart(2, "0");
+  }
+  function empKey(r) {
+    if (!r) return "";
+    if (r.staffId) return "id:" + String(r.staffId);
+    const nm = normName(r.name);
+    return nm ? "nm:" + nm : "";
+  }
+  function isRemovedInMonth(sm, r) {
+    const k = empKey(r);
+    return !!(k && sm && Array.isArray(sm._removed) && sm._removed.includes(k));
+  }
+  function markRemoved(sm, r) {
+    const k = empKey(r);
+    if (!k || !sm) return;
+    if (!Array.isArray(sm._removed)) sm._removed = [];
+    if (!sm._removed.includes(k)) sm._removed.push(k);
+  }
+  function unmarkRemoved(sm, r) {
+    const k = empKey(r);
+    if (!k || !sm || !Array.isArray(sm._removed)) return;
+    sm._removed = sm._removed.filter(x => x !== k);
+  }
+
+  /**
+   * Steps an employee's row forward month-by-month from srcYM to targetYM
+   * so skipped months (e.g. 2026-10 -> 2027-01) rotate accurately.
+   */
+  function stepRowToMonth(srcRow, srcYM, targetYM) {
+    if (!srcYM || targetYM <= srcYM) return srcRow;
+    let curRow = srcRow;
+    let curYM = srcYM;
+    let guard = 0;
+    while (curYM < targetYM && guard++ < 120) {
+      const nxtYM = addMonths(curYM, 1);
+      curRow = buildNextMonthRow(curRow, daysInYM(curYM), daysInYM(nxtYM));
+      curYM = nxtYM;
+    }
+    return curRow;
+  }
+
   /**
    * Carries forward ALL missing employees across ALL 3 shift groups (Technician,
    * Vidyut Sahayak, Assistant Engineer) from the latest previous month that has
    * rows for each respective group — even if another group or 1 row already exists.
-   * Returns total number of carried-forward employees via `carryForwardMissingCount`,
-   * and boolean `true` if at least 1 employee was added.
+   * Skips employees explicitly deleted from targetYM unless opts.includeRemoved is true.
    */
-  function carryForwardMissing(state, targetYM) {
+  function carryForwardMissing(state, targetYM, opts) {
     const off = ensureStore(state);
     const sm = getShiftMonth(state, targetYM);
-    const targetInfo = daysInYM(targetYM);
+    const includeRemoved = !!(opts && opts.includeRemoved);
+    if (includeRemoved && Array.isArray(sm._removed)) sm._removed = [];
     let added = 0;
 
     SHIFT_GROUPS.forEach(g => {
@@ -259,12 +303,12 @@
       if (!prevMonthsForGroup.length) return;
       const prevYM = prevMonthsForGroup[prevMonthsForGroup.length - 1];
       const srcRows = off.shifts[prevYM][g] || [];
-      const prevInfo = daysInYM(prevYM);
 
       srcRows.forEach(pr => {
         if (!String(pr.name || "").trim() && !pr.staffId) return;
+        if (!includeRemoved && isRemovedInMonth(sm, pr)) return;
         if (sm[g].some(existing => isSameShiftEmployee(pr, existing))) return;
-        sm[g].push(buildNextMonthRow(pr, prevInfo, targetInfo));
+        sm[g].push(stepRowToMonth(pr, prevYM, targetYM));
         added++;
       });
     });
@@ -275,6 +319,60 @@
   function autoCarryForwardMonth(state, targetYM) {
     return carryForwardMissing(state, targetYM) > 0;
   }
+
+  /**
+   * Propagates any manual change (offDay, startShift, pattern, category, name,
+   * or shift cell edit) for a single employee from `fromYM` into ALL existing
+   * upcoming months (`ym > fromYM`), preserving each future month's leave & OT.
+   * Returns the number of future months updated.
+   */
+  function propagateEmployeeForward(state, group, fromYM, empRow) {
+    if (!empRow) return 0;
+    const off = ensureStore(state);
+    const futureMonths = Object.keys(off.shifts)
+      .filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym > fromYM)
+      .sort();
+    if (!futureMonths.length) return 0;
+
+    let curRow = empRow;
+    let curYM = fromYM;
+    let updatedMonths = 0;
+
+    futureMonths.forEach(futYM => {
+      const futSM = getShiftMonth(state, futYM);
+      if (isRemovedInMonth(futSM, empRow)) return;
+      const futRows = futSM[group];
+      const nextRow = stepRowToMonth(curRow, curYM, futYM);
+      const fi = futRows.findIndex(existing => isSameShiftEmployee(empRow, existing));
+      if (fi >= 0) {
+        const keepLeave = futRows[fi].leave || {};
+        const keepOt = futRows[fi].ot || {};
+        futRows[fi] = Object.assign({}, nextRow, { leave: keepLeave, ot: keepOt });
+        curRow = futRows[fi];
+      } else {
+        futRows.push(nextRow);
+        curRow = nextRow;
+      }
+      curYM = futYM;
+      updatedMonths++;
+    });
+
+    return updatedMonths;
+  }
+
+  function propagateGroupForward(state, group, fromYM) {
+    const sm = getShiftMonth(state, fromYM);
+    const rows = sm[group] || [];
+    let maxUpdated = 0;
+    rows.forEach(r => {
+      const n = propagateEmployeeForward(state, group, fromYM, r);
+      if (n > maxUpdated) maxUpdated = n;
+    });
+    return maxUpdated;
+  }
+
+  let pendingAutoAdded = 0;
+  let pendingAutoYM = "";
 
   function loadMissingFromStaffMaster(state, targetYM) {
     const off = ensureStore(state);
@@ -353,6 +451,11 @@
   // ---------------------------------------------------------- Shift Schedule View
   function viewShift(state) {
     const info = daysInYM(selYM);
+    const autoAdded = carryForwardMissing(state, selYM);
+    if (autoAdded > 0) {
+      pendingAutoAdded += autoAdded;
+      pendingAutoYM = selYM;
+    }
     const sm = getShiftMonth(state, selYM);
     const rows = sm[shiftGroup];
     const activeStaff = ensureStore(state).staff.filter(s => s.status !== "Relieved");
@@ -374,7 +477,7 @@
         <button type="button" id="shAddRow">+ Add Row</button>
       </div>
       ${activeStaff.length ? `<select id="shPickStaff"><option value="">+ Add from Staff Master…</option>${activeStaff.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.designation ? " (" + esc(s.designation) + ")" : ""} [${esc(s.category || "Regular")}]</option>`).join("")}</select>` : ""}
-      <p class="hint" style="margin:0">Tap cells to cycle A / B / C / G / O or leaves. Scroll right for days 1–${info.n}.</p>
+      <p class="hint" style="margin:0">Tap cells to cycle A / B / C / G / O or leaves. Any change auto-continues to upcoming months.</p>
       <div class="sticky-col-wrap">
         <table class="edtbl">
           <thead><tr><th>Employee</th><th>Row</th>${info.days.map(x => `<th class="${x.dow === "SUN" ? "sun" : ""}">${x.d}<br><small>${x.dow[0]}</small></th>`).join("")}<th></th></tr></thead>
@@ -407,7 +510,7 @@
   function autoFillAllGroups(state, targetYM) {
     const info = daysInYM(targetYM);
     const sm = getShiftMonth(state, targetYM);
-    const carried = carryForwardMissing(state, targetYM);
+    const carried = carryForwardMissing(state, targetYM, { includeRemoved: true });
     const totalBeforeMaster = SHIFT_GROUPS.reduce((sum, g) => sum + sm[g].length, 0);
     let fromMaster = 0;
     if (totalBeforeMaster === 0) {
@@ -438,14 +541,36 @@
       });
     }
     const totalNow = SHIFT_GROUPS.reduce((sum, g) => sum + sm[g].length, 0);
-    if (!totalNow) return { carried: 0, fromMaster: 0, total: 0 };
+    if (!totalNow) return { carried: 0, fromMaster: 0, total: 0, futureUpdated: 0 };
+    const defaultOffs = ["SAT", "SUN", "MON", "TUE", "WED", "THU", "FRI"];
+    const defaultStarts = ["A", "C", "C", "B"];
+    let futureUpdated = 0;
     SHIFT_GROUPS.forEach(g => {
-      if (sm[g].length) autoFillRotation(sm[g], info);
+      if (!sm[g].length) return;
+      sm[g].forEach((r, idx) => {
+        if (!r.offDay) r.offDay = defaultOffs[idx % defaultOffs.length];
+        if (!r.startShift) r.startShift = defaultStarts[idx % defaultStarts.length];
+        if (!r.pattern) r.pattern = (idx === 3) ? "reliever" : "rot";
+        // Preserve manual shift edits on already-populated rows; fill empty rows
+        if (!r.shift || Object.keys(r.shift).length === 0) fillEmployeeShift(r, info);
+      });
+      const n = propagateGroupForward(state, g, targetYM);
+      if (n > futureUpdated) futureUpdated = n;
     });
-    return { carried, fromMaster, total: totalNow };
+    return { carried, fromMaster, total: totalNow, futureUpdated };
   }
 
   function bindShift(ctx) {
+    // Persist & notify if viewShift auto-carried forward from a previous month
+    const extraAdded = carryForwardMissing(ctx.state, selYM);
+    const totalAutoAdded = (pendingAutoYM === selYM ? pendingAutoAdded : 0) + extraAdded;
+    pendingAutoAdded = 0;
+    pendingAutoYM = "";
+    if (totalAutoAdded > 0) {
+      ctx.save();
+      ctx.toast(`मागील महिन्यावरून ${daysInYM(selYM).labelEn} चे Shift (${totalAutoAdded} कर्मचारी) आपोआप तयार झाले!`);
+    }
+
     const sm = getShiftMonth(ctx.state, selYM);
     const rows = sm[shiftGroup];
     const info = daysInYM(selYM);
@@ -461,11 +586,25 @@
     });
     document.querySelectorAll("[data-shg]").forEach(b => b.addEventListener("click", () => { shiftGroup = b.dataset.shg; ctx.show("shift"); }));
     const addBtn = document.querySelector("#shAddRow");
-    if (addBtn) addBtn.addEventListener("click", () => { rows.push({ name: "New Employee", category: "Regular", offDay: "SAT", startShift: "A", pattern: "rot", shift: {}, leave: {}, ot: {} }); ctx.save(); ctx.show("shift"); });
+    if (addBtn) addBtn.addEventListener("click", () => {
+      const nr = { name: "New Employee", category: "Regular", offDay: "SAT", startShift: "A", pattern: "rot", shift: {}, leave: {}, ot: {} };
+      rows.push(nr);
+      ctx.save();
+      ctx.show("shift");
+    });
     const pick = document.querySelector("#shPickStaff");
     if (pick) pick.addEventListener("change", () => {
       const st = ensureStore(ctx.state).staff.find(x => x.id === pick.value);
-      if (st) { const cat = st.category === "Outsource" ? "Outsource" : "Regular"; rows.push({ staffId: st.id, category: cat, offDay: "SAT", startShift: "A", pattern: "rot", name: st.name + (st.designation ? ` (${st.designation})` : ""), shift: {}, leave: {}, ot: {} }); ctx.save(); ctx.show("shift"); }
+      if (st) {
+        const cat = st.category === "Outsource" ? "Outsource" : "Regular";
+        const nr = { staffId: st.id, category: cat, offDay: "SAT", startShift: shiftGroup === "Assistant Engineer" ? "G" : "A", pattern: shiftGroup === "Assistant Engineer" ? "gen" : "rot", name: st.name + (st.designation ? ` (${st.designation})` : ""), shift: {}, leave: {}, ot: {} };
+        unmarkRemoved(sm, nr);
+        fillEmployeeShift(nr, info);
+        rows.push(nr);
+        propagateEmployeeForward(ctx.state, shiftGroup, selYM, nr);
+        ctx.save();
+        ctx.show("shift");
+      }
     });
     const autoBtn = document.querySelector("#shAutoFill");
     if (autoBtn) autoBtn.addEventListener("click", () => {
@@ -476,7 +615,8 @@
       }
       ctx.save();
       const extra = res.carried > 0 ? ` (${res.carried} मागील महिन्यातून जोडले)` : res.fromMaster > 0 ? ` (${res.fromMaster} Staff Master मधून घेतले)` : "";
-      ctx.toast(`सर्व ३ गटांतील ${res.total} कर्मचाऱ्यांचे Shift Rotation भरले!${extra}`);
+      const fut = res.futureUpdated > 0 ? ` • पुढील ${res.futureUpdated} महिने अपडेट` : "";
+      ctx.toast(`सर्व ३ गटांतील ${res.total} कर्मचाऱ्यांचे Shift Rotation भरले!${extra}${fut}`);
       ctx.show("shift");
     });
     const refreshShiftPrint = () => {
@@ -497,8 +637,17 @@
         btn.className = "cellbtn sh-" + val;
       });
     };
+    const cascadeSave = (ri, notify) => {
+      const r = rows[ri];
+      const futN = propagateEmployeeForward(ctx.state, shiftGroup, selYM, r);
+      ctx.save();
+      refreshShiftPrint();
+      if (notify && futN > 0) ctx.toast(`बदल पुढील ${futN} महिन्यांतही आपोआप लागू झाले!`);
+    };
     document.querySelectorAll("[data-shname]").forEach(inp => inp.addEventListener("change", () => {
-      rows[Number(inp.dataset.shname)].name = inp.value; ctx.save(); refreshShiftPrint();
+      const ri = Number(inp.dataset.shname);
+      rows[ri].name = inp.value;
+      cascadeSave(ri, false);
     }));
     document.querySelectorAll("[data-shcell]").forEach(b => b.addEventListener("click", () => {
       const [ri, d] = b.dataset.shcell.split(":").map(Number);
@@ -508,28 +657,30 @@
       if (next) rows[ri].shift[d] = next; else delete rows[ri].shift[d];
       b.textContent = next || "·";
       b.className = "cellbtn sh-" + next;
-      ctx.save(); refreshShiftPrint();
+      cascadeSave(ri, false);
     }));
     document.querySelectorAll("[data-shoff]").forEach(sel => sel.addEventListener("change", () => {
       const ri = Number(sel.dataset.shoff), r = rows[ri];
       r.offDay = sel.value;
       if (r.pattern !== "manual") { fillEmployeeShift(r, info); updateRowShiftCells(ri); }
-      ctx.save(); refreshShiftPrint();
+      cascadeSave(ri, true);
     }));
     document.querySelectorAll("[data-shstart]").forEach(sel => sel.addEventListener("change", () => {
       const ri = Number(sel.dataset.shstart), r = rows[ri];
       r.startShift = sel.value;
       if (r.pattern !== "manual") { fillEmployeeShift(r, info); updateRowShiftCells(ri); }
-      ctx.save(); refreshShiftPrint();
+      cascadeSave(ri, true);
     }));
     document.querySelectorAll("[data-shpat]").forEach(sel => sel.addEventListener("change", () => {
       const ri = Number(sel.dataset.shpat), r = rows[ri];
       r.pattern = sel.value;
       if (r.pattern !== "manual") { fillEmployeeShift(r, info); updateRowShiftCells(ri); }
-      ctx.save(); refreshShiftPrint();
+      cascadeSave(ri, true);
     }));
     document.querySelectorAll("[data-shcat]").forEach(sel => sel.addEventListener("change", () => {
-      rows[Number(sel.dataset.shcat)].category = sel.value; ctx.save();
+      const ri = Number(sel.dataset.shcat);
+      rows[ri].category = sel.value;
+      cascadeSave(ri, false);
     }));
     document.querySelectorAll("[data-shlv]").forEach(b => b.addEventListener("click", () => {
       const [ri, d] = b.dataset.shlv.split(":").map(Number);
@@ -548,7 +699,14 @@
       if (v) rows[ri].ot[d] = v; else delete rows[ri].ot[d];
       ctx.save(); refreshShiftPrint();
     }));
-    document.querySelectorAll("[data-shdel]").forEach(b => b.addEventListener("click", () => { rows.splice(Number(b.dataset.shdel), 1); ctx.save(); ctx.show("shift"); }));
+    document.querySelectorAll("[data-shdel]").forEach(b => b.addEventListener("click", () => {
+      const idx = Number(b.dataset.shdel);
+      const removed = rows[idx];
+      if (removed) markRemoved(sm, removed);
+      rows.splice(idx, 1);
+      ctx.save();
+      ctx.show("shift");
+    }));
     const pr = document.querySelector("#shPrint");
     if (pr) pr.addEventListener("click", () => printLandscape(`Shift_Schedule_${selYM}`));
     ctx.fitPages();
@@ -990,5 +1148,5 @@
     ctx.fitPages();
   }
 
-  root.ShiftAttendance = { viewShift, bindShift, viewAttendance, bindAttendance, fillEmployeeShift, daysInYM, findMatchingShiftRow, autoCarryForwardMonth, carryForwardMissing, computeNextStartShift, autoFillAllGroups };
+  root.ShiftAttendance = { viewShift, bindShift, viewAttendance, bindAttendance, fillEmployeeShift, daysInYM, findMatchingShiftRow, autoCarryForwardMonth, carryForwardMissing, computeNextStartShift, autoFillAllGroups, propagateEmployeeForward, stepRowToMonth, addMonths };
 })(typeof window !== "undefined" ? window : globalThis);
